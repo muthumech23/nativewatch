@@ -1,3 +1,4 @@
+import { PoweredByPlantNet } from './PoweredByPlantNet';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import type { TabId } from '../types';
 import { isAdmin, type AdminUser } from '../services/adminApi';
@@ -37,7 +38,7 @@ export function Reticle({ active = false }: { active?: boolean }) {
   );
 }
 
-export function Footer() {
+export function Footer({ onNavigate }: { onNavigate: (t: TabId) => void }) {
   return (
     <footer className="mt-10 border-t border-hair px-4 pb-6 pt-5 text-center">
       <div className="flex flex-col items-center gap-2 text-forest">
@@ -48,6 +49,13 @@ export function Footer() {
       <p className="mt-2 font-mono text-[12px] tracking-[0.14em] text-steel-light">
         SUPPORTING BIODIVERSITY · NOW SERVING {BRAND.region.toUpperCase()}
       </p>
+      <p className="mt-2 text-[13px] text-steel">{BRAND.builtBy}</p>
+      <nav aria-label="Legal" className="mt-2 flex items-center justify-center gap-4 text-[13px] text-forest underline underline-offset-2">
+        <button type="button" onClick={() => onNavigate('terms')}>Terms of Use</button>
+        <button type="button" onClick={() => onNavigate('privacy')}>Privacy Policy</button>
+        <button type="button" onClick={() => onNavigate('about')}>About</button>
+      </nav>
+      <PoweredByPlantNet className="mt-2" />
     </footer>
   );
 }
@@ -154,6 +162,8 @@ const PUBLIC_PAGES: MenuItem[] = [
   { id: 'home', label: 'Home', note: `Our mission in ${BRAND.region}` },
   { id: 'about', label: 'About Us', note: 'Who we are and how the data works' },
   { id: 'contact', label: 'Contact Us', note: 'Questions, corrections, partnerships' },
+  { id: 'terms', label: 'Terms of Use', note: 'Rules for using the app safely' },
+  { id: 'privacy', label: 'Privacy Policy', note: 'What we collect and why' },
 ];
 
 /** Secondary pages, opened from the top bar menu. Admin and account items appear only for the right people. */

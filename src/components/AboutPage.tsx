@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { REGISTRY_META, useRegistry } from '../data/lakeCountyDatabase';
 import { BRAND } from '../brand';
 import { Pager } from './Pager';
+import { PoweredByPlantNet } from './PoweredByPlantNet';
 import type { TabId } from '../types';
 
 interface Props {
@@ -47,7 +48,10 @@ export function AboutPage({ onNavigate }: Props) {
   const who = (
     <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-5 sm:pb-8">
       <Block title="Who we are" first>
-        <p className="text-[15px] leading-relaxed text-ink">
+        <p className="rounded-sm border border-forest bg-forest-50 p-3 text-[15px] font-semibold leading-snug text-forest">
+          {BRAND.builtBy}, {BRAND.program} 2026, for {BRAND.region}.
+        </p>
+        <p className="mt-3 text-[15px] leading-relaxed text-ink">
           {BRAND.fullName} is a {BRAND.org} project to support biodiversity in our local community. Volunteer admins, named by the
           project owner, keep the Lake County invasive list up to date and look after the plant-identification service. Anyone can scan
           for free, and anyone can create an account.
@@ -71,6 +75,7 @@ export function AboutPage({ onNavigate }: Props) {
           identification is provided by Pl@ntNet. Where no Pl@ntNet key is configured, the
           scanner returns clearly labelled demo results that are not real identifications.
         </p>
+        <PoweredByPlantNet className="mt-2" />
       </Block>
 
     </div>
@@ -98,6 +103,10 @@ export function AboutPage({ onNavigate }: Props) {
           Contact Us
         </button>
       </div>
+      <p className="flex justify-center gap-5 pt-2 text-[14px] text-forest underline underline-offset-2">
+        <button type="button" className="min-h-[40px]" onClick={() => onNavigate('terms')}>Terms of Use</button>
+        <button type="button" className="min-h-[40px]" onClick={() => onNavigate('privacy')}>Privacy Policy</button>
+      </p>
     </div>
   );
 

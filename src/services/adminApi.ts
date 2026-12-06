@@ -145,7 +145,8 @@ export const adminApi = {
   me: () => request<{ user: AdminUser | null }>('GET', '/api/auth/me'),
   login: (email: string, password: string) => request<{ user: AdminUser }>('POST', '/api/auth/login', { email, password }),
   logout: () => request<{ ok: true }>('POST', '/api/auth/logout'),
-  signup: (name: string, email: string) => request<{ ok: true }>('POST', '/api/auth/signup', { name, email }),
+  signup: (name: string, email: string, termsVersion: string) =>
+    request<{ ok: true }>('POST', '/api/auth/signup', { name, email, acceptedTerms: true, termsVersion }),
   inviteInfo: (token: string) => request<{ email: string; name: string; role: Role }>('GET', `/api/auth/invite?token=${encodeURIComponent(token)}`),
   setup: (token: string, password: string) => request<{ user: AdminUser }>('POST', '/api/auth/setup', { token, password }),
   changePassword: (current: string, next: string) => request<{ ok: true }>('POST', '/api/auth/password', { current, next }),

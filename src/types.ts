@@ -1,4 +1,4 @@
-export type TabId = 'home' | 'scanner' | 'guide' | 'log' | 'about' | 'contact' | 'account' | 'admin' | 'signin';
+export type TabId = 'home' | 'scanner' | 'guide' | 'log' | 'about' | 'contact' | 'account' | 'admin' | 'signin' | 'terms' | 'privacy';
 
 export type LocationSource = 'gps' | 'preset' | 'default';
 

@@ -4,6 +4,7 @@ import { BottomNav, Footer, TopBar } from './components/Brand';
 import { PlantBackdrop } from './components/PlantBackdrop';
 import { HomePage } from './components/HomePage';
 import { AboutPage } from './components/AboutPage';
+import { LegalPage } from './components/LegalPage';
 import { ContactPage } from './components/ContactPage';
 import { ScannerView } from './components/ScannerView';
 import { DiagnosticReport } from './components/DiagnosticReport';
@@ -30,6 +31,8 @@ const TITLES: Record<TabId, string> = {
   account: 'ACCOUNT',
   admin: 'ADMIN',
   signin: 'SIGN IN',
+  terms: 'TERMS OF USE',
+  privacy: 'PRIVACY',
 };
 
 /** Pages that need a signed-in account. Everything else, including the scanner, is open to everyone. */
@@ -205,6 +208,7 @@ export default function App() {
               online={session.online}
               inviteToken={invite}
               onSignedIn={handleSignedIn}
+              onNavigate={changeTab}
               onCancel={() => {
                 setInvite(null);
                 changeTab(afterSignIn);
@@ -275,6 +279,7 @@ export default function App() {
 
           {activeTab === 'about' && <AboutPage onNavigate={changeTab} />}
           {activeTab === 'contact' && <ContactPage />}
+          {(activeTab === 'terms' || activeTab === 'privacy') && <LegalPage doc={activeTab} onNavigate={changeTab} />}
           {activeTab === 'account' && session.user && <AccountPage user={session.user} onSignOut={signOut} />}
           {locked && activeTab === 'account' && (
             <LockedFeature
@@ -291,7 +296,7 @@ export default function App() {
         </main>
 
         <div className="hidden sm:block">
-          <Footer />
+          <Footer onNavigate={changeTab} />
         </div>
         <BottomNav tab={activeTab} onChange={changeTab} logCount={receipts.length} signedIn={signedIn} />
 

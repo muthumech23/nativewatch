@@ -157,7 +157,7 @@ const guestIdentifyLimit = rateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
 // ---------------------------------------------------------------------------
 // Public endpoints
 // ---------------------------------------------------------------------------
-app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ir96-scanner' }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'nativewatch' }));
 
 app.get('/api/config', (_req, res) => {
   const managed = db.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE provider = 'plantnet' AND active = 1").get().n > 0;
@@ -288,12 +288,15 @@ app.post('/api/auth/signup', json, async (req, res) => {
   const name = clean(req.body?.name, 120);
   const email = clean(req.body?.email, 254).toLowerCase();
   if (!name || !isEmail(email)) return res.status(400).json({ error: 'Enter your name and a valid email address.' });
+  if (req.body?.acceptedTerms !== true) return res.status(400).json({ error: 'Please accept the Terms of Use and Privacy Policy.' });
+  const termsVersion = clean(req.body?.termsVersion, 40) || 'unknown';
 
   const existing = getUserByEmail(email);
   if (!existing) {
     const id = newId();
     db.prepare("INSERT INTO users (id, email, name, role, status, created_at) VALUES (?,?,?, 'member', 'invited', ?)").run(id, email, name, now());
-    audit(null, 'account.created', `${name} <${email}>`);
+    db.prepare('INSERT INTO legal_acceptance (user_id, version, accepted_at) VALUES (?,?,?)').run(id, termsVersion, now());
+    audit(null, 'account.created', `${name} <${email}> terms ${termsVersion}`);
     const link = createSetupToken(id);
     await sendMail({ to: email, ...templates.accountSetup(name, link, config.inviteHours) });
   } else if (existing.status === 'active') {

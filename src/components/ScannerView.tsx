@@ -1,3 +1,4 @@
+import { PoweredByPlantNet } from './PoweredByPlantNet';
 import { useEffect, useRef, useState } from 'react';
 import type { GeoPoint, IdentifyResult, RegistryCheck, ScanRecord, ScanSource } from '../types';
 import { Reticle } from './Brand';
@@ -227,9 +228,12 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
   // Screen 1 while idle: the camera and the capture buttons.
   const scanPage = (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
-      <div>
-        <p className="label">Lake County, IL // Plant Scanner</p>
-        <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-tight text-forest">Scan any plant</h1>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="label">Lake County, IL // Plant Scanner</p>
+          <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-tight text-forest">Scan any plant</h1>
+        </div>
+        <PoweredByPlantNet className="shrink-0" />
       </div>
 
       {viewfinder}

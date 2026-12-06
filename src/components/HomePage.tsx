@@ -92,7 +92,7 @@ export function HomePage({ onNavigate, user, online, onSignIn }: Props) {
           </li>
         ))}
       </ul>
-      <div className="mt-3 grid grid-cols-2 border border-hair bg-white">
+      <div className="mt-3 grid grid-cols-2 border border-hair bg-white [@media(max-height:760px)]:hidden">
         <div className="border-r border-hair px-3 py-2.5">
           <p className="font-mono text-[22px] font-semibold text-forest">{invasives.length}</p>
           <p className="text-[12px] leading-snug text-steel">invasive species on our community list</p>

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { adminApi, type AdminUser } from '../services/adminApi';
 import { BrandMark } from './Brand';
 import { BRAND } from '../brand';
+import type { TabId } from '../types';
 
 type View = 'welcome' | 'signin' | 'create' | 'created' | 'setup';
 
@@ -21,10 +22,11 @@ interface Props {
   onSignedIn: (u: AdminUser) => void;
   /** Leave without signing in (back to the page that asked). */
   onCancel: () => void;
+  onNavigate: (t: TabId) => void;
 }
 
 /** Sign in, create an account, or set a password from a setup link. Opened on request; never forced on visitors. */
-export function AuthGate({ online, inviteToken, onSignedIn, onCancel }: Props) {
+export function AuthGate({ online, inviteToken, onSignedIn, onCancel, onNavigate }: Props) {
   const [view, setView] = useState<View>(inviteToken ? 'setup' : 'welcome');
 
   return (
@@ -42,7 +44,7 @@ export function AuthGate({ online, inviteToken, onSignedIn, onCancel }: Props) {
           <Welcome online={online} onSignIn={() => setView('signin')} onCreate={() => setView('create')} onCancel={onCancel} />
         )}
         {view === 'signin' && <SignIn onDone={onSignedIn} onCreate={() => setView('create')} onBack={() => setView('welcome')} />}
-        {view === 'create' && <CreateAccount onDone={() => setView('created')} onBack={() => setView('welcome')} />}
+        {view === 'create' && <CreateAccount onDone={() => setView('created')} onBack={() => setView('welcome')} onNavigate={onNavigate} />}
         {view === 'created' && (
           <Notice tone="moss" title="✓ CHECK YOUR EMAIL">
             If an account can be made for this address, a link to set your password is on its way. Open it on this device. The link
@@ -162,8 +164,9 @@ function SignIn({ onDone, onCreate, onBack }: { onDone: (u: AdminUser) => void; 
   );
 }
 
-function CreateAccount({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+function CreateAccount({ onDone, onBack, onNavigate }: { onDone: () => void; onBack: () => void; onNavigate: (t: TabId) => void }) {
   const [name, setName] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -174,10 +177,14 @@ function CreateAccount({ onDone, onBack }: { onDone: () => void; onBack: () => v
       setError('Enter your name and a valid email address.');
       return;
     }
+    if (!agreed) {
+      setError('Please accept the Terms of Use and Privacy Policy to continue.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      await adminApi.signup(name.trim(), email.trim());
+      await adminApi.signup(name.trim(), email.trim(), BRAND.legalVersion);
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create the account.');
@@ -196,6 +203,20 @@ function CreateAccount({ onDone, onBack }: { onDone: () => void; onBack: () => v
       <label className="block">
         <span className="label">Email</span>
         <input className="field mt-1" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <label className="flex items-start gap-3 text-[15px] leading-snug text-ink">
+        <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-forest" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+        <span>
+          I am 13 or older (under 18 with a parent’s permission) and accept the{' '}
+          <button type="button" className="font-medium text-forest underline underline-offset-2" onClick={() => onNavigate('terms')}>
+            Terms of Use
+          </button>{' '}
+          and{' '}
+          <button type="button" className="font-medium text-forest underline underline-offset-2" onClick={() => onNavigate('privacy')}>
+            Privacy Policy
+          </button>
+          .
+        </span>
       </label>
       <ErrorList error={error} />
       <button type="submit" className="btn-primary w-full" disabled={busy}>

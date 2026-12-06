@@ -81,6 +81,14 @@ CREATE TABLE IF NOT EXISTS scans (
 );
 CREATE INDEX IF NOT EXISTS scans_user ON scans (user_id, created_at);
 CREATE INDEX IF NOT EXISTS scans_created ON scans (created_at);
+-- Which version of the Terms of Use / Privacy Policy each person accepted, and when.
+CREATE TABLE IF NOT EXISTS legal_acceptance (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  version     TEXT NOT NULL,
+  accepted_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS legal_user ON legal_acceptance (user_id);
 CREATE TABLE IF NOT EXISTS outbox (
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
   at        TEXT NOT NULL,
