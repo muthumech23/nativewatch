@@ -1,0 +1,190 @@
+/**
+ * Client for the NativeWatch server (server/index.js). Accounts, sign-in, saved scans, the invasive plant list,
+ * API keys and the activity log live on the server; when it is not reachable (for example in a static preview)
+ * the app runs as a guest with the bundled plant list.
+ */
+import type { InvasiveEntry, RegistryStatus } from '../types';
+
+/** owner and admin come from OWNER_EMAIL / ADMIN_EMAILS in the server's .env; everyone else is a member. */
+export type Role = 'owner' | 'admin' | 'member';
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  status: 'invited' | 'active' | 'disabled';
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface ManagedKey {
+  id: string;
+  provider: string;
+  label: string;
+  masked: string;
+  active: boolean;
+  createdBy: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  useCount: number;
+}
+
+export interface AuditEvent {
+  at: string;
+  actor: string;
+  action: string;
+  detail: string;
+}
+
+export interface OutboxMessage {
+  id: number;
+  at: string;
+  to: string;
+  subject: string;
+  delivered: number;
+  error: string | null;
+}
+
+/** An invasive species as admins see it: the app's entry plus whether it is live. */
+export interface ManagedSpecies extends InvasiveEntry {
+  active: boolean;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+/** The fields an admin edits; list fields are one item per line. */
+export interface SpeciesInput {
+  scientificName: string;
+  commonName: string;
+  tier: number;
+  family: string;
+  synonyms: string[];
+  habitat: string;
+  origin: string;
+  introduced: string;
+  identification: string;
+  bestTiming: string;
+  impact: string[];
+  eradication: string[];
+  disposal: string;
+  safety: string;
+  replacements: string[];
+  active: boolean;
+}
+
+export interface SavedScan {
+  id: string;
+  createdAt: string;
+  scientificName: string;
+  commonName: string;
+  score: number;
+  registryStatus: RegistryStatus;
+  speciesId: string | null;
+  lat: number | null;
+  lng: number | null;
+  site: string | null;
+  /** Admin view only: the account name of the person who scanned. */
+  observer?: string;
+}
+
+/** True for owner and admin: the roles that may open the Admin console. */
+export const isAdmin = (u: AdminUser | null | undefined) => u?.role === 'owner' || u?.role === 'admin';
+
+const BASE = ((import.meta.env.VITE_API_BASE as string | undefined) ?? '').replace(/\/$/, '');
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      credentials: 'include',
+      headers: { 'x-ir96': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError('Can’t reach the NativeWatch server. Check your connection.', 0);
+  }
+  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
+  if (!res.ok) throw new ApiError(data.error || `Request failed (${res.status})`, res.status);
+  return data;
+}
+
+let healthPromise: Promise<boolean> | null = null;
+
+/** True when the NativeWatch server is reachable from this page (cached). */
+export function serverAvailable(): Promise<boolean> {
+  if (!healthPromise) {
+    healthPromise = (async () => {
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 2500);
+        const res = await fetch(`${BASE}/api/health`, { signal: ctrl.signal, credentials: 'include' });
+        clearTimeout(t);
+        if (!res.ok) return false;
+        const data = (await res.json()) as { service?: string };
+        return data.service === 'ir96-scanner';
+      } catch {
+        return false;
+      }
+    })();
+  }
+  return healthPromise;
+}
+
+export const adminApi = {
+  config: () => request<{ plantnet: { active: boolean; source: 'admin' | 'env' | 'none' } }>('GET', '/api/config'),
+  me: () => request<{ user: AdminUser | null }>('GET', '/api/auth/me'),
+  login: (email: string, password: string) => request<{ user: AdminUser }>('POST', '/api/auth/login', { email, password }),
+  logout: () => request<{ ok: true }>('POST', '/api/auth/logout'),
+  signup: (name: string, email: string) => request<{ ok: true }>('POST', '/api/auth/signup', { name, email }),
+  inviteInfo: (token: string) => request<{ email: string; name: string; role: Role }>('GET', `/api/auth/invite?token=${encodeURIComponent(token)}`),
+  setup: (token: string, password: string) => request<{ user: AdminUser }>('POST', '/api/auth/setup', { token, password }),
+  changePassword: (current: string, next: string) => request<{ ok: true }>('POST', '/api/auth/password', { current, next }),
+  contact: (m: { name: string; email: string; subject: string; message: string; website?: string }) =>
+    request<{ ok: true }>('POST', '/api/contact', m),
+
+  keys: () => request<{ keys: ManagedKey[]; envFallback: boolean }>('GET', '/api/admin/keys'),
+  addKey: (k: { label: string; value: string; activate: boolean }) => request<{ ok: true }>('POST', '/api/admin/keys', { provider: 'plantnet', ...k }),
+  activateKey: (id: string) => request<{ ok: true }>('POST', `/api/admin/keys/${id}/activate`),
+  deactivateKey: (id: string) => request<{ ok: true }>('POST', `/api/admin/keys/${id}/deactivate`),
+  deleteKey: (id: string) => request<{ ok: true }>('DELETE', `/api/admin/keys/${id}`),
+  audit: () => request<{ events: AuditEvent[] }>('GET', '/api/admin/audit'),
+
+  registry: () => request<{ revision: string; invasives: InvasiveEntry[] }>('GET', '/api/registry'),
+  myScans: () => request<{ total: number; scans: SavedScan[] }>('GET', '/api/scans'),
+  species: () => request<{ revision: string; species: ManagedSpecies[] }>('GET', '/api/admin/species'),
+  addSpecies: (s: SpeciesInput) => request<{ species: ManagedSpecies }>('POST', '/api/admin/species', s),
+  updateSpecies: (id: string, s: SpeciesInput) => request<{ species: ManagedSpecies }>('PUT', `/api/admin/species/${encodeURIComponent(id)}`, s),
+  deleteSpecies: (id: string) => request<{ ok: true }>('DELETE', `/api/admin/species/${encodeURIComponent(id)}`),
+  communityScans: () =>
+    request<{ scans: SavedScan[]; counts: Record<RegistryStatus, number> }>('GET', '/api/admin/scans'),
+  outbox: () => request<{ messages: OutboxMessage[]; emailConfigured: boolean }>('GET', '/api/admin/outbox'),
+};
+
+/**
+ * Send a photo through the server's Pl@ntNet proxy (the key stays on the server). For signed-in people the server
+ * also saves the scan, with this location, to their account.
+ */
+export async function identifyViaServer(
+  image: Blob,
+  where?: { lat: number; lng: number; site: string },
+  signal?: AbortSignal,
+): Promise<Response> {
+  const q = where ? `?${new URLSearchParams({ lat: String(where.lat), lng: String(where.lng), site: where.site })}` : '';
+  return fetch(`${BASE}/api/identify${q}`, {
+    method: 'POST',
+    headers: { 'x-ir96': '1', 'content-type': image.type || 'image/jpeg' },
+    body: image,
+    signal,
+    credentials: 'include',
+  });
+}

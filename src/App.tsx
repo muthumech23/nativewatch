@@ -1,0 +1,313 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { EddmapsReceipt, GeoPoint, ScanRecord, TabId } from './types';
+import { BottomNav, Footer, TopBar } from './components/Brand';
+import { PlantBackdrop } from './components/PlantBackdrop';
+import { HomePage } from './components/HomePage';
+import { AboutPage } from './components/AboutPage';
+import { ContactPage } from './components/ContactPage';
+import { ScannerView } from './components/ScannerView';
+import { DiagnosticReport } from './components/DiagnosticReport';
+import { EddmapsSheet } from './components/EddmapsSheet';
+import { FieldLog } from './components/FieldLog';
+import { GuideView } from './components/GuideView';
+import { OnboardingModal } from './components/WorkflowGuide';
+import { AuthGate } from './components/AuthGate';
+import { LockedFeature } from './components/LockedFeature';
+import { AccountPage } from './components/AccountPage';
+import { AdminConsole } from './components/AdminConsole';
+import { adminApi, isAdmin, serverAvailable, type AdminUser } from './services/adminApi';
+import { setRegistry } from './data/lakeCountyDatabase';
+import { DEFAULT_LOCATION, requestGps, type GpsStatus } from './lib/geo';
+import { storage } from './lib/storage';
+
+const TITLES: Record<TabId, string> = {
+  home: 'HOME',
+  scanner: 'SCANNER',
+  guide: 'GUIDE',
+  log: 'FIELD LOG',
+  about: 'ABOUT US',
+  contact: 'CONTACT US',
+  account: 'ACCOUNT',
+  admin: 'ADMIN',
+  signin: 'SIGN IN',
+};
+
+/** Pages that need a signed-in account. Everything else, including the scanner, is open to everyone. */
+const MEMBER_TABS: TabId[] = ['log', 'account'];
+
+/**
+ * Reads the ?invite= account setup token and removes it from the address bar. Runs once at module load, so React's
+ * double-run of state initialisers in development cannot read an already-cleaned URL.
+ */
+const INITIAL_INVITE: string | null = (() => {
+  const q = new URLSearchParams(window.location.search);
+  const invite = q.get('invite');
+  if (invite === null) return null;
+  q.delete('invite');
+  const rest = q.toString();
+  try {
+    window.history.replaceState(null, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
+  } catch {
+    /* sandboxed viewers may refuse history changes */
+  }
+  return invite;
+})();
+
+/** Load the admin-managed invasive list; the bundled copy stays in use if the server can't be reached. */
+async function refreshRegistry() {
+  if (!(await serverAvailable())) return;
+  const r = await adminApi.registry().catch(() => null);
+  if (r) setRegistry(r.invasives, r.revision);
+}
+
+export default function App() {
+  // The app always opens on Home. A setup link opens the sign-in page so the person can set a password.
+  const [tab, setTab] = useState<TabId>(INITIAL_INVITE ? 'signin' : 'home');
+  // Where to go after signing in (the page that asked for it).
+  const [afterSignIn, setAfterSignIn] = useState<TabId>('home');
+  const [location, setLocation] = useState<GeoPoint>(DEFAULT_LOCATION);
+  const [gpsStatus, setGpsStatus] = useState<GpsStatus>('idle');
+  const [currentScan, setCurrentScan] = useState<ScanRecord | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [receipts, setReceipts] = useState<EddmapsReceipt[]>(() => storage.loadReceipts());
+  const [scans, setScans] = useState<ScanRecord[]>(() => storage.loadScans());
+  const [onboarding, setOnboarding] = useState(false);
+
+  const [session, setSession] = useState<{ checked: boolean; online: boolean; user: AdminUser | null }>({
+    checked: false,
+    online: false,
+    user: null,
+  });
+  const [invite, setInvite] = useState<string | null>(INITIAL_INVITE);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const online = await serverAvailable();
+      const user = online ? await adminApi.me().then((r) => r.user).catch(() => null) : null;
+      if (alive) setSession({ checked: true, online, user });
+    })();
+    refreshRegistry();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const signedIn = !!session.user;
+  const admin = isAdmin(session.user);
+  // Admin needs an admin account; Sign In makes no sense once signed in.
+  const activeTab: TabId = (tab === 'admin' && !admin) || (tab === 'signin' && signedIn) ? 'home' : tab;
+  const locked = session.checked && !signedIn && MEMBER_TABS.includes(activeTab);
+
+  const locate = useCallback(async () => {
+    setGpsStatus('locating');
+    try {
+      const p = await requestGps();
+      setLocation(p);
+      setGpsStatus('locked');
+    } catch (e) {
+      setGpsStatus(e instanceof Error && e.message === 'denied' ? 'denied' : 'unavailable');
+    }
+  }, []);
+
+  useEffect(() => {
+    locate();
+  }, [locate]);
+
+  const changeTab = (t: TabId) => {
+    setTab(t);
+    // First visit: show the field briefing when the user reaches the scanner.
+    if (t === 'scanner' && !storage.isOnboarded()) setOnboarding(true);
+    window.scrollTo({ top: 0 });
+  };
+
+  /** Open the sign-in page, then come back to `returnTo` once signed in. */
+  function askSignIn(returnTo: TabId = activeTab) {
+    setAfterSignIn(returnTo === 'signin' ? 'home' : returnTo);
+    changeTab('signin');
+  }
+
+  function handleSignedIn(u: AdminUser) {
+    setInvite(null);
+    setSession((s) => ({ ...s, user: u }));
+    changeTab(afterSignIn);
+  }
+
+  async function signOut() {
+    await adminApi.logout().catch(() => undefined);
+    setSession((s) => ({ ...s, user: null }));
+    setTab('home');
+  }
+
+  function handleScanComplete(scan: ScanRecord) {
+    setCurrentScan(scan);
+    setScans((prev) => {
+      const next = [scan, ...prev].slice(0, 25);
+      storage.saveScans(next);
+      return next;
+    });
+    window.scrollTo({ top: 0 });
+  }
+
+  function handleReceipt(r: EddmapsReceipt) {
+    setReceipts((prev) => {
+      const next = [r, ...prev];
+      storage.saveReceipts(next);
+      return next;
+    });
+  }
+
+  function closeOnboarding() {
+    storage.setOnboarded();
+    setOnboarding(false);
+  }
+
+  const reported = !!currentScan && receipts.some((r) => r.scanId === currentScan.id);
+
+  const gpsBadge = (
+    <span
+      className={`font-mono text-[10px] tracking-wider ${
+        location.source === 'gps' ? 'text-moss' : gpsStatus === 'locating' ? 'text-steel animate-blink' : 'text-steel-light'
+      }`}
+    >
+      {gpsStatus === 'locating' ? 'GPS …' : location.source === 'gps' ? '● GPS' : '○ MANUAL'}
+    </span>
+  );
+
+  return (
+    // Outer gutter + framed page column: the hairline frame is the edge of the page.
+    // Phones: a fixed screen with no page scroll; long views are split into Pager pages instead.
+    <div className="h-[100dvh] overflow-hidden bg-[#E3EAD3] p-2 sm:h-auto sm:min-h-screen sm:overflow-visible sm:p-3">
+      <div className="isolate relative mx-auto flex h-full min-h-0 max-w-6xl flex-col border border-hair bg-alabaster sm:h-auto sm:min-h-[calc(100dvh-1.5rem)]">
+        <PlantBackdrop />
+
+        <TopBar
+          title={TITLES[activeTab]}
+          right={activeTab === 'scanner' ? gpsBadge : undefined}
+          tab={activeTab}
+          onNavigate={changeTab}
+          user={session.user}
+          online={session.online}
+          onSignIn={() => askSignIn()}
+        />
+
+        <main className="flex min-h-0 flex-1 flex-col">
+          {!session.checked && MEMBER_TABS.includes(activeTab) && (
+            <p className="px-4 py-6 font-mono text-[13px] text-steel">CONNECTING…</p>
+          )}
+
+          {activeTab === 'home' && (
+            <HomePage onNavigate={changeTab} user={session.user} online={session.online} onSignIn={() => askSignIn('scanner')} />
+          )}
+
+          {activeTab === 'signin' && (
+            <AuthGate
+              online={session.online}
+              inviteToken={invite}
+              onSignedIn={handleSignedIn}
+              onCancel={() => {
+                setInvite(null);
+                changeTab(afterSignIn);
+              }}
+            />
+          )}
+
+          {activeTab === 'scanner' &&
+            (currentScan ? (
+              <DiagnosticReport
+                scan={currentScan}
+                reported={reported}
+                signedIn={signedIn}
+                onSignIn={() => askSignIn('scanner')}
+                onReport={() => setSheetOpen(true)}
+                onNewScan={() => {
+                  setCurrentScan(null);
+                  window.scrollTo({ top: 0 });
+                }}
+              />
+            ) : (
+              <ScannerView
+                location={location}
+                gpsStatus={gpsStatus}
+                signedIn={signedIn}
+                onSignIn={() => askSignIn('scanner')}
+                onLocate={locate}
+                onSelectLocation={(p) => {
+                  setLocation(p);
+                  setGpsStatus((s) => (s === 'locating' ? 'idle' : s));
+                }}
+                onComplete={handleScanComplete}
+              />
+            ))}
+
+          {activeTab === 'guide' && <GuideView onStartScanning={() => changeTab('scanner')} onOpenAdmin={() => changeTab('admin')} isAdmin={admin} />}
+
+          {locked && activeTab === 'log' && (
+            <LockedFeature
+              title="Your Field Log"
+              online={session.online}
+              onSignIn={() => askSignIn('log')}
+              onBack={() => changeTab('home')}
+              benefits={[
+                'Save every scan to your account, checked against the Lake County invasive list.',
+                'Keep a log of your sightings and export it for EDDMapS.',
+                'Report invasive plants you find with high confidence.',
+              ]}
+            />
+          )}
+          {activeTab === 'log' && signedIn && session.user && (
+            <FieldLog
+              receipts={receipts}
+              scans={scans}
+              onGoScan={() => changeTab('scanner')}
+              onOpenScan={(s) => {
+                setCurrentScan(s);
+                changeTab('scanner');
+              }}
+              onClear={() => {
+                setReceipts([]);
+                setScans([]);
+                storage.saveReceipts([]);
+                storage.saveScans([]);
+              }}
+            />
+          )}
+
+          {activeTab === 'about' && <AboutPage onNavigate={changeTab} />}
+          {activeTab === 'contact' && <ContactPage />}
+          {activeTab === 'account' && session.user && <AccountPage user={session.user} onSignOut={signOut} />}
+          {locked && activeTab === 'account' && (
+            <LockedFeature
+              title="Your Account"
+              online={session.online}
+              onSignIn={() => askSignIn('account')}
+              onBack={() => changeTab('home')}
+              benefits={['Manage your name, email and password.']}
+            />
+          )}
+          {activeTab === 'admin' && session.user && admin && (
+            <AdminConsole user={session.user} onSignOut={signOut} onRegistryChanged={refreshRegistry} />
+          )}
+        </main>
+
+        <div className="hidden sm:block">
+          <Footer />
+        </div>
+        <BottomNav tab={activeTab} onChange={changeTab} logCount={receipts.length} signedIn={signedIn} />
+
+        {sheetOpen && currentScan && signedIn && (
+          <EddmapsSheet
+            scan={currentScan}
+            onClose={() => setSheetOpen(false)}
+            onSubmit={handleReceipt}
+            onViewLog={() => {
+              setSheetOpen(false);
+              changeTab('log');
+            }}
+          />
+        )}
+        {onboarding && <OnboardingModal onClose={closeOnboarding} />}
+      </div>
+    </div>
+  );
+}

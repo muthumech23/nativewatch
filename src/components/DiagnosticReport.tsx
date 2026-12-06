@@ -1,0 +1,387 @@
+import type { ReactNode } from 'react';
+import type { NativePlant, ScanRecord } from '../types';
+import { VerificationReceipt } from './VerificationReceipt';
+import { SpecimenPhoto } from './SpecimenPhoto';
+import { Pager } from './Pager';
+import { chunk } from '../lib/chunk';
+import { NATIVE_SUGGESTIONS_FOR_YARDS, REGISTRY_META, TIER_LABEL, getReplacements } from '../data/lakeCountyDatabase';
+import { formatLat, formatLng } from '../lib/geo';
+import type { SpecimenId } from '../data/specimens';
+
+export const REPORT_THRESHOLD = 0.75;
+
+interface Props {
+  scan: ScanRecord;
+  reported: boolean;
+  /** Reports and saved scans need an account. */
+  signedIn: boolean;
+  onSignIn: () => void;
+  onReport: () => void;
+  onNewScan: () => void;
+}
+
+function Section({ n, title, children }: { n: string; title: string; children: ReactNode }) {
+  return (
+    <section>
+      <div className="mb-2 flex items-baseline gap-2 border-b border-ink pb-1.5">
+        <span className="font-mono text-[13px] text-steel">{n}</span>
+        <h3 className="text-[15px] font-semibold uppercase tracking-wide text-forest">{title}</h3>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function CoordinateGrid({ lat, lng }: { lat: number; lng: number }) {
+  return (
+    <svg viewBox="0 0 200 120" className="mx-auto h-[104px] w-auto max-w-full border border-hair bg-alabaster sm:h-auto sm:w-full" aria-hidden="true">
+      <g stroke="#D6DEC7" strokeWidth="0.6">
+        {[...Array(11)].map((_, i) => (
+          <line key={`v${i}`} x1={i * 20} y1="0" x2={i * 20} y2="120" />
+        ))}
+        {[...Array(7)].map((_, i) => (
+          <line key={`h${i}`} x1="0" y1={i * 20} x2="200" y2={i * 20} />
+        ))}
+      </g>
+      <path d="M0 78 C 40 70, 60 90, 100 74 S 160 56, 200 66" stroke="#9DB58A" strokeWidth="2" fill="none" />
+      <g stroke="#B91C1C" strokeWidth="1">
+        <line x1="100" y1="0" x2="100" y2="120" strokeDasharray="2 3" />
+        <line x1="0" y1="60" x2="200" y2="60" strokeDasharray="2 3" />
+        <rect x="94" y="54" width="12" height="12" fill="none" strokeWidth="1.4" />
+      </g>
+      <circle cx="100" cy="60" r="2.2" fill="#B91C1C" />
+      <text x="104" y="10" fontFamily="JetBrains Mono, monospace" fontSize="6.5" fill="#3E4D36">
+        {lng.toFixed(4)}
+      </text>
+      <text x="3" y="57" fontFamily="JetBrains Mono, monospace" fontSize="6.5" fill="#3E4D36">
+        {lat.toFixed(4)}
+      </text>
+      <text x="196" y="116" textAnchor="end" fontFamily="JetBrains Mono, monospace" fontSize="5.5" fill="#6B7A5F">
+        GRID 100M · N↑
+      </text>
+    </svg>
+  );
+}
+
+function NativeCard({ p }: { p: NativePlant }) {
+  return (
+    <li className="card p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-semibold text-ink">{p.commonName}</p>
+          <p className="font-mono text-[13px] italic text-steel">{p.scientificName}</p>
+        </div>
+        <span className="shrink-0 border border-moss px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-moss">{p.form.toUpperCase()}</span>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <span className="border border-hair bg-alabaster px-1.5 py-0.5 font-mono text-[12px] text-steel">☀ {p.sun}</span>
+        <span className="border border-hair bg-alabaster px-1.5 py-0.5 font-mono text-[12px] text-steel">◧ {p.soil}</span>
+      </div>
+      <p className="mt-2 text-[15px] leading-snug text-ink">{p.benefits}</p>
+    </li>
+  );
+}
+
+export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport, onNewScan }: Props) {
+  const { identify, registry, location } = scan;
+  const conf = identify.best.score;
+  const invasive = registry.invasive;
+  const ts = new Date(scan.timestamp);
+  const live = identify.mode === 'live';
+  // Only a real (live) Pl@ntNet identification may become a report: demo and specimen results are for practice.
+  const canReport = registry.status === 'invasive' && conf >= REPORT_THRESHOLD && live;
+
+  const banner =
+    registry.status === 'invasive'
+      ? { text: 'INVASIVE — LAKE COUNTY PRIORITY', cls: 'bg-rust' }
+      : registry.status === 'native'
+        ? { text: 'NATIVE SPECIES', cls: 'bg-moss' }
+        : { text: 'NOT ON LAKE COUNTY INVASIVE LIST', cls: 'bg-steel' };
+
+  // Screen 1: the identification and the EDDMapS call to action.
+  const resultPage = (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" onClick={onNewScan} className="inline-flex min-h-[44px] items-center font-mono text-[13px] tracking-wider text-forest">
+          ← NEW SCAN
+        </button>
+        {identify.saved ? (
+          <span className="border border-moss px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wider text-moss">✓ SAVED TO ACCOUNT</span>
+        ) : !live ? (
+          <span className="border border-hair px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wider text-steel">PRACTICE RESULT</span>
+        ) : null}
+      </div>
+
+      <div className="card overflow-hidden">
+        <div className={`${banner.cls} px-4 py-2.5 font-mono text-[13px] font-bold tracking-[0.1em] text-white`}>{banner.text}</div>
+        <div className="flex gap-3 p-4">
+          <div className="h-24 w-[72px] shrink-0 overflow-hidden border border-hair bg-[#E9EFDC]">
+            {scan.thumbnail ? (
+              <img src={scan.thumbnail} alt="" className="h-full w-full object-cover" />
+            ) : scan.specimenId ? (
+              <SpecimenPhoto id={scan.specimenId as SpecimenId} />
+            ) : null}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[22px] font-semibold leading-tight text-ink">{invasive?.commonName ?? registry.native?.commonName ?? identify.best.commonName}</h2>
+            <p className="mt-0.5 font-mono text-[15px] italic text-steel">{identify.best.scientificName}</p>
+            {identify.best.family && <p className="font-mono text-[13px] text-steel">{identify.best.family}</p>}
+          </div>
+        </div>
+        <div className="border-t border-hair px-4 py-3">
+          <div className="flex items-baseline justify-between">
+            <span className="label">Pl@ntNet match</span>
+            <span className="font-mono text-lg font-bold text-ink">{(conf * 100).toFixed(1)}%</span>
+          </div>
+          <div className="mt-1.5 h-1.5 w-full bg-hair" aria-hidden="true">
+            <div className={`h-full ${conf >= REPORT_THRESHOLD ? 'bg-forest' : 'bg-steel-light'}`} style={{ width: `${Math.min(100, conf * 100)}%` }} />
+          </div>
+          <div className="relative mt-0.5 h-4 font-mono text-[11px] text-steel">
+            <span className="absolute whitespace-nowrap -translate-x-1/2" style={{ left: '75%' }}>▲ 75% REPORT</span>
+          </div>
+          {invasive && <p className="mt-2 font-mono text-[13px] font-medium tracking-wider text-rust">{TIER_LABEL[invasive.tier]}</p>}
+        </div>
+      </div>
+
+      {registry.status === 'invasive' &&
+        (canReport && !signedIn ? (
+          <div className="card border-l-4 border-l-forest p-3 text-[15px] text-ink">
+            <p className="font-mono text-[13px] font-bold tracking-wider text-forest">SIGN IN TO REPORT THIS SIGHTING</p>
+            <p className="mt-1 text-steel">Reporting invasive plants and saving scans need a free account.</p>
+            <button type="button" onClick={onSignIn} className="btn-primary mt-3 w-full">
+              Sign In or Create Account
+            </button>
+          </div>
+        ) : registry.status === 'invasive' && conf >= REPORT_THRESHOLD && !live ? (
+          <div className="card border-l-4 border-l-steel p-3 text-[15px] text-ink">
+            <p className="font-mono text-[13px] font-bold tracking-wider text-steel">PRACTICE RESULT — NOT REPORTABLE</p>
+            <p className="mt-1 text-steel">This was a demo or test specimen result, not a real identification. Scan a real plant to report it.</p>
+          </div>
+        ) : canReport ? (
+          reported ? (
+            <div className="card border-moss p-3 font-mono text-[13px] text-moss">✓ EDDMAPS REPORT LOGGED FOR THIS SCAN — SEE FIELD LOG</div>
+          ) : (
+            <button type="button" onClick={onReport} className="btn-rust min-h-[56px] w-full text-base">
+              Submit EDDMapS Report →
+            </button>
+          )
+        ) : (
+          <div className="card border-l-4 border-l-steel p-3 text-[15px] text-ink">
+            <p className="font-mono text-[13px] font-bold tracking-wider text-steel">CONFIDENCE BELOW 75% — REPORT LOCKED</p>
+            <p className="mt-1 text-steel">Retake a closer photo showing leaves plus flowers or fruit before reporting to EDDMapS.</p>
+          </div>
+        ))}
+    </div>
+  );
+
+  // Screen 2: the verification receipt.
+  const receiptPage = (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
+      <Section n="✓" title="Verification Receipt">
+        <VerificationReceipt phase="done" identify={identify} registry={registry} />
+      </Section>
+    </div>
+  );
+
+  // Screen 3: where and when the sighting was recorded.
+  const locationPage = (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
+      <Section n="A" title="Location Spotted">
+        <div className="card p-3">
+          <CoordinateGrid lat={location.lat} lng={location.lng} />
+          <dl className="mt-3 divide-y divide-hair text-[15px]">
+            <div className="flex justify-between py-1.5">
+              <dt className="label self-center">Lat</dt>
+              <dd className="font-mono">{formatLat(location.lat)}</dd>
+            </div>
+            <div className="flex justify-between py-1.5">
+              <dt className="label self-center">Long</dt>
+              <dd className="font-mono">{formatLng(location.lng)}</dd>
+            </div>
+            <div className="flex justify-between gap-4 py-1.5">
+              <dt className="label self-center">Site</dt>
+              <dd className="text-right">{location.label}</dd>
+            </div>
+            <div className="flex justify-between gap-4 py-1.5">
+              <dt className="label self-center">Service area</dt>
+              <dd className="text-right">{REGISTRY_META.region}</dd>
+            </div>
+            <div className="flex justify-between gap-4 py-1.5">
+              <dt className="label self-center">Timestamp</dt>
+              <dd className="text-right font-mono text-[13px]">{ts.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</dd>
+            </div>
+          </dl>
+        </div>
+      </Section>
+    </div>
+  );
+
+  const pages: ReactNode[] = [resultPage, receiptPage, locationPage];
+  const titles = ['Result', 'Receipt', 'Location'];
+
+  if (invasive) {
+    const SCREEN = 'flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8';
+    const steps = invasive.eradication;
+    const replacements = getReplacements(invasive).slice(0, 3);
+
+    // Screens 4-5: origin and ecological impact, split so each fits.
+    pages.push(
+      <div key="origin-1" className={SCREEN}>
+        <Section n="B" title="Origin & Ecological Impact">
+          <div className="card divide-y divide-hair">
+            <div className="p-3">
+              <p className="label">Native range</p>
+              <p className="mt-0.5 font-medium italic text-ink">{invasive.origin}</p>
+              <p className="mt-1 text-[15px] text-steel">{invasive.introduced}</p>
+            </div>
+            <div className="p-3">
+              <p className="label">Habitat in Lake County</p>
+              <p className="mt-0.5 text-[15px] text-ink">{invasive.habitat}</p>
+            </div>
+            <div className="p-3">
+              <p className="label">Field ID notes</p>
+              <p className="mt-0.5 text-[15px] leading-snug text-ink">{invasive.identification}</p>
+            </div>
+          </div>
+        </Section>
+      </div>,
+      <div key="origin-2" className={SCREEN}>
+        <Section n="B" title="Ecological Impact">
+          <div className="card divide-y divide-hair">
+            <div className="p-3">
+              <p className="label">Threat to Northern Illinois ecosystems</p>
+              <ul className="mt-1.5 space-y-2">
+                {invasive.impact.map((t) => (
+                  <li key={t} className="flex gap-2 text-[15px] leading-snug text-ink">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 bg-rust" />
+                    {t}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </Section>
+      </div>,
+    );
+
+    // Screens 6-7: eradication steps, three per screen, timing on the first.
+    chunk(steps, 2).forEach((group, gi) => {
+      pages.push(
+        <div key={`erad-${gi}`} className={SCREEN}>
+          <Section n="C" title={gi === 0 ? 'Eradication Protocol' : 'Eradication (continued)'}>
+            {gi === 0 && (
+              <div className="card border-l-4 border-l-forest p-3">
+                <p className="label">Best timing</p>
+                <p className="mt-0.5 text-[15px] text-ink">{invasive.bestTiming}</p>
+              </div>
+            )}
+            <ol className={`${gi === 0 ? 'mt-2' : ''} space-y-2`}>
+              {group.map((st) => (
+                <li key={st} className="card flex gap-3 p-3">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center bg-forest font-mono text-[13px] text-white">
+                    {String(steps.indexOf(st) + 1).padStart(2, '0')}
+                  </span>
+                  <span className="text-[15px] leading-snug text-ink">{st}</span>
+                </li>
+              ))}
+            </ol>
+          </Section>
+        </div>,
+      );
+    });
+
+    // Screen 8: disposal rule and safety.
+    pages.push(
+      <div key="disposal" className={SCREEN}>
+        <Section n="C" title="Disposal & Safety">
+          <ol className="space-y-2">
+            <li className="card flex gap-3 border-rust/40 bg-rust-50 p-3">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center bg-rust font-mono text-[13px] text-white">
+                {String(steps.length + 1).padStart(2, '0')}
+              </span>
+              <span className="text-[15px] leading-snug text-ink">
+                <strong className="block font-mono text-[13px] tracking-wider text-rust">LAKE COUNTY DISPOSAL RULE</strong>
+                {invasive.disposal}
+              </span>
+            </li>
+          </ol>
+          {invasive.safety && (
+            <p className="mt-2 border border-hair bg-white p-3 text-[15px] leading-snug text-steel">
+              <strong className="font-mono tracking-wider text-ink">SAFETY // </strong>
+              {invasive.safety}
+            </p>
+          )}
+        </Section>
+      </div>,
+    );
+
+    // Screens 9-10: native replacements, two per screen, then the way back to the scanner.
+    chunk(replacements, 2).forEach((group, gi, all) => {
+      pages.push(
+        <div key={`repl-${gi}`} className={SCREEN}>
+          <Section n="D" title={gi === 0 ? 'Native Plant Replacements' : 'Native Plant Replacements (continued)'}>
+            <ul className="space-y-2">
+              {group.map((p) => (
+                <NativeCard key={p.id} p={p} />
+              ))}
+            </ul>
+          </Section>
+          {gi === all.length - 1 && (
+            <button type="button" onClick={onNewScan} className="btn-outline mt-auto w-full">
+              Scan Another Plant
+            </button>
+          )}
+        </div>,
+      );
+    });
+    chunk(steps, 2).forEach((_, gi) => titles.push(gi === 0 ? 'Eradication' : `Eradication ${gi + 1}`));
+    titles.splice(3, 0, 'Origin', 'Impact');
+    titles.push('Disposal');
+    chunk(replacements, 2).forEach((_, gi) => titles.push(gi === 0 ? 'Replace' : 'Replace 2'));
+  } else if (registry.status === 'native' && registry.native) {
+    pages.push(
+      <div key="native-status" className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
+        <Section n="B" title="Native Status">
+          <div className="card border-l-4 border-l-moss p-3 text-[15px] leading-snug text-ink">
+            <p className="font-mono text-[13px] font-bold tracking-wider text-moss">NO REMOVAL NEEDED — KEEP & PROTECT</p>
+            <p className="mt-1">
+              {registry.native.commonName} is native to Illinois and is not on the Lake County invasive list. {registry.native.benefits}
+            </p>
+          </div>
+        </Section>
+      </div>,
+      <div key="native-companions" className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
+        <Section n="C" title="Good Companions">
+          <ul className="space-y-2">
+            {NATIVE_SUGGESTIONS_FOR_YARDS.filter((p) => p.id !== registry.native?.id)
+              .slice(0, 2)
+              .map((p) => (
+                <NativeCard key={p.id} p={p} />
+              ))}
+          </ul>
+        </Section>
+        <button type="button" onClick={onNewScan} className="btn-outline mt-auto w-full">
+          Scan Another Plant
+        </button>
+      </div>,
+    );
+    titles.push('Native', 'Companions');
+  } else {
+    pages.push(
+      <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
+        <Section n="B" title="Registry Result">
+          <div className="card p-3 text-[15px] leading-snug text-ink">
+            This species is not on the Lake County invasive registry used by this app. No report is needed. If you believe it is spreading
+            aggressively, retake the photo or check with the Lake County Forest Preserves.
+          </div>
+        </Section>
+        <button type="button" onClick={onNewScan} className="btn-outline mt-auto w-full">
+          Scan Another Plant
+        </button>
+      </div>,
+    );
+    titles.push('Registry');
+  }
+
+  return <Pager pages={pages} titles={titles} />;
+}

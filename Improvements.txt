@@ -1,0 +1,3 @@
+Needs a professional setup, with about us page, and a clear layout, with along with a dedicated homepage. with a slight border line in the edges of the page
+Add an admin page like the field log or guide but have it show a basic locked screen if they are not an admin
+Add a contact us page as well.

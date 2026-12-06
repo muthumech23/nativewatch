@@ -1,0 +1,280 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { adminApi, type AdminUser } from '../services/adminApi';
+import { BrandMark } from './Brand';
+import { BRAND } from '../brand';
+
+type View = 'welcome' | 'signin' | 'create' | 'created' | 'setup';
+
+const TITLES: Record<View, string> = {
+  welcome: 'Sign In or Join',
+  signin: 'Sign In',
+  create: 'Create Account',
+  created: 'Check Your Email',
+  setup: 'Set Your Password',
+};
+
+interface Props {
+  /** False when this copy of the app cannot reach the server (for example a static preview). */
+  online: boolean;
+  /** Set when the page was opened from an account setup link (?invite=…). */
+  inviteToken: string | null;
+  onSignedIn: (u: AdminUser) => void;
+  /** Leave without signing in (back to the page that asked). */
+  onCancel: () => void;
+}
+
+/** Sign in, create an account, or set a password from a setup link. Opened on request; never forced on visitors. */
+export function AuthGate({ online, inviteToken, onSignedIn, onCancel }: Props) {
+  const [view, setView] = useState<View>(inviteToken ? 'setup' : 'welcome');
+
+  return (
+    <section aria-label={TITLES[view]} className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-[56px] items-center gap-2 border-b border-hair bg-white px-4 py-3">
+        <BrandMark size={18} className="shrink-0 text-forest" />
+        <div className="min-w-0">
+          <p className="label">{BRAND.appName} // Account</p>
+          <p className="truncate text-[15px] font-semibold text-forest">{TITLES[view]}</p>
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4">
+        {view === 'welcome' && (
+          <Welcome online={online} onSignIn={() => setView('signin')} onCreate={() => setView('create')} onCancel={onCancel} />
+        )}
+        {view === 'signin' && <SignIn onDone={onSignedIn} onCreate={() => setView('create')} onBack={() => setView('welcome')} />}
+        {view === 'create' && <CreateAccount onDone={() => setView('created')} onBack={() => setView('welcome')} />}
+        {view === 'created' && (
+          <Notice tone="moss" title="✓ CHECK YOUR EMAIL">
+            If an account can be made for this address, a link to set your password is on its way. Open it on this device. The link
+            is valid for 72 hours.
+            <button type="button" className="btn-outline mt-3 w-full" onClick={() => setView('signin')}>
+              Sign in instead
+            </button>
+          </Notice>
+        )}
+        {view === 'setup' && inviteToken && <Setup token={inviteToken} onDone={onSignedIn} onBack={onCancel} />}
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function Notice({ tone = 'steel', title, children }: { tone?: 'steel' | 'rust' | 'moss'; title: string; children: ReactNode }) {
+  const border = tone === 'rust' ? 'border-l-rust' : tone === 'moss' ? 'border-l-moss' : 'border-l-steel';
+  const color = tone === 'rust' ? 'text-rust' : tone === 'moss' ? 'text-moss' : 'text-steel';
+  return (
+    <div className={`card border-l-4 ${border} p-3 text-[15px] leading-snug text-ink`}>
+      <p className={`font-mono text-[13px] font-bold tracking-wider ${color}`}>{title}</p>
+      <div className="mt-1">{children}</div>
+    </div>
+  );
+}
+
+function ErrorList({ error }: { error: string }) {
+  return error ? (
+    <p role="alert" className="border border-rust bg-rust-50 p-3 text-[15px] text-rust">
+      {error}
+    </p>
+  ) : null;
+}
+
+function Welcome({ online, onSignIn, onCreate, onCancel }: { online: boolean; onSignIn: () => void; onCreate: () => void; onCancel: () => void }) {
+  return (
+    <>
+      <div className="card p-4">
+        <p className="text-[17px] font-semibold leading-snug text-forest">Join neighbors protecting native plants in {BRAND.region}.</p>
+        <p className="mt-2 text-[15px] leading-snug text-ink">A free account adds:</p>
+        <ul className="mt-1.5 space-y-1 text-[15px] leading-snug text-ink">
+          {['Every scan saved to your account', 'Your own Field Log and exports', 'EDDMapS reports for invasive plants'].map((t) => (
+            <li key={t} className="flex gap-2">
+              <span className="text-moss">✓</span>
+              {t}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-[13px] leading-snug text-steel">Scanning and the plant guide stay free without an account.</p>
+      </div>
+
+      {!online && (
+        <Notice tone="rust" title="ACCOUNTS UNAVAILABLE">
+          This copy of the app isn’t connected to the server, so sign-in is off. You can still scan plants and read the guide.
+        </Notice>
+      )}
+
+      <div className="mt-auto space-y-2">
+        <button type="button" className="btn-primary w-full" onClick={onSignIn} disabled={!online}>
+          Sign In
+        </button>
+        <button type="button" className="btn-outline w-full" onClick={onCreate} disabled={!online}>
+          Create a Free Account
+        </button>
+        <button type="button" className="min-h-[48px] w-full font-mono text-[13px] tracking-wider text-steel underline underline-offset-2" onClick={onCancel}>
+          NOT NOW
+        </button>
+      </div>
+    </>
+  );
+}
+
+function SignIn({ onDone, onCreate, onBack }: { onDone: (u: AdminUser) => void; onCreate: () => void; onBack: () => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const { user } = await adminApi.login(email, password);
+      onDone(user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign in failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-4" noValidate>
+      <label className="block">
+        <span className="label">Email</span>
+        <input className="field mt-1" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="label">Password</span>
+        <input className="field mt-1" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      </label>
+      <ErrorList error={error} />
+      <button type="submit" className="btn-primary w-full" disabled={busy || !email || !password}>
+        {busy ? 'Signing in…' : 'Sign In'}
+      </button>
+      <p className="text-center text-[13px] text-steel">
+        No account yet?{' '}
+        <button type="button" onClick={onCreate} className="min-h-[44px] font-medium text-forest underline underline-offset-2">
+          Create one
+        </button>
+      </p>
+      <BackLink onBack={onBack} />
+    </form>
+  );
+}
+
+function CreateAccount({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('Enter your name and a valid email address.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await adminApi.signup(name.trim(), email.trim());
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create the account.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-4" noValidate>
+      <p className="text-[15px] leading-snug text-steel">We’ll email you a link to set your password. No password is needed to start.</p>
+      <label className="block">
+        <span className="label">Full name</span>
+        <input className="field mt-1" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="label">Email</span>
+        <input className="field mt-1" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <ErrorList error={error} />
+      <button type="submit" className="btn-primary w-full" disabled={busy}>
+        {busy ? 'Sending…' : 'Email Me a Link'}
+      </button>
+      <BackLink onBack={onBack} />
+    </form>
+  );
+}
+
+function Setup({ token, onDone, onBack }: { token: string; onDone: (u: AdminUser) => void; onBack: () => void }) {
+  const [info, setInfo] = useState<{ email: string; name: string } | null>(null);
+  const [invalid, setInvalid] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    adminApi.inviteInfo(token).then(setInfo).catch((e) => setInvalid(e instanceof Error ? e.message : 'Invalid link.'));
+  }, [token]);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (password.length < 10) return setError('Use at least 10 characters.');
+    if (password !== confirm) return setError('Passwords don’t match.');
+    setBusy(true);
+    setError('');
+    try {
+      const { user } = await adminApi.setup(token, password);
+      onDone(user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not set password.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (invalid) {
+    return (
+      <>
+        <Notice tone="rust" title="LINK INVALID OR EXPIRED">
+          {invalid} Create an account again to get a new link.
+        </Notice>
+        <button type="button" className="btn-outline w-full" onClick={onBack}>
+          Back
+        </button>
+      </>
+    );
+  }
+  if (!info) return <p className="font-mono text-[13px] text-steel">CHECKING LINK…</p>;
+
+  return (
+    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-4" noValidate>
+      <div className="card p-3">
+        <p className="label">Account</p>
+        <p className="mt-0.5 font-semibold text-ink">{info.name}</p>
+        <p className="break-all font-mono text-[13px] text-steel">{info.email}</p>
+      </div>
+      <label className="block">
+        <span className="label">New password (10+ characters)</span>
+        <input className="field mt-1" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="label">Confirm password</span>
+        <input className="field mt-1" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+      </label>
+      <ErrorList error={error} />
+      <button type="submit" className="btn-primary w-full" disabled={busy}>
+        {busy ? 'Activating…' : 'Set Password & Sign In'}
+      </button>
+    </form>
+  );
+}
+
+function BackLink({ onBack }: { onBack: () => void }) {
+  return (
+    <button type="button" onClick={onBack} className="mt-auto min-h-[44px] font-mono text-[13px] tracking-wider text-steel underline underline-offset-2">
+      ← BACK
+    </button>
+  );
+}

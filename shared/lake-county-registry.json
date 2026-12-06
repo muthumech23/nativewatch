@@ -1,0 +1,585 @@
+{
+  "meta": {
+    "name": "Lake County Invasive Plant List",
+    "region": "Lake County, Illinois",
+    "compiledFrom": [
+      "Lake County Forest Preserves — priority invasive species",
+      "Illinois Exotic Weed Act (525 ILCS 10)",
+      "Illinois DNR / NIIPP invasive plant guidance",
+      "SWALCO yard-waste guidance for invasive plant disposal"
+    ]
+  },
+  "natives": {
+    "corylus-americana": {
+      "id": "corylus-americana",
+      "scientificName": "Corylus americana",
+      "commonName": "American Hazelnut",
+      "form": "Shrub",
+      "sun": "Full sun – part shade",
+      "soil": "Average to dry loam",
+      "benefits": "Edible nuts for jays, woodpeckers and squirrels; early catkins feed pollinators; dense hedge that fills a buckthorn gap."
+    },
+    "cornus-sericea": {
+      "id": "cornus-sericea",
+      "scientificName": "Cornus sericea",
+      "commonName": "Red Osier Dogwood",
+      "form": "Shrub",
+      "sun": "Full sun – part shade",
+      "soil": "Moist to wet",
+      "benefits": "White berries for migrating songbirds; red winter stems; stabilizes stream and pond banks."
+    },
+    "viburnum-lentago": {
+      "id": "viburnum-lentago",
+      "scientificName": "Viburnum lentago",
+      "commonName": "Nannyberry",
+      "form": "Small tree",
+      "sun": "Full sun – part shade",
+      "soil": "Moist to average",
+      "benefits": "Spring flowers for native bees; fall fruit eaten by thrushes, waxwings and catbirds; good screening shrub."
+    },
+    "cornus-racemosa": {
+      "id": "cornus-racemosa",
+      "scientificName": "Cornus racemosa",
+      "commonName": "Gray Dogwood",
+      "form": "Shrub",
+      "sun": "Full sun – shade",
+      "soil": "Adaptable, clay tolerant",
+      "benefits": "Fruit used by more than 100 bird species; tough thicket-former suited to suburban lots."
+    },
+    "physocarpus-opulifolius": {
+      "id": "physocarpus-opulifolius",
+      "scientificName": "Physocarpus opulifolius",
+      "commonName": "Ninebark",
+      "form": "Shrub",
+      "sun": "Full sun – part shade",
+      "soil": "Adaptable, dry to moist",
+      "benefits": "Dense clusters of white flowers for bees; peeling bark; hardy foundation shrub."
+    },
+    "geranium-maculatum": {
+      "id": "geranium-maculatum",
+      "scientificName": "Geranium maculatum",
+      "commonName": "Wild Geranium",
+      "form": "Perennial",
+      "sun": "Part shade – shade",
+      "soil": "Average woodland loam",
+      "benefits": "Spring nectar for native bees; fills woodland edges where garlic mustard was pulled."
+    },
+    "asarum-canadense": {
+      "id": "asarum-canadense",
+      "scientificName": "Asarum canadense",
+      "commonName": "Wild Ginger",
+      "form": "Groundcover",
+      "sun": "Shade",
+      "soil": "Moist, rich",
+      "benefits": "Dense native groundcover that shades out invasive seedlings; deer resistant."
+    },
+    "hydrophyllum-virginianum": {
+      "id": "hydrophyllum-virginianum",
+      "scientificName": "Hydrophyllum virginianum",
+      "commonName": "Virginia Waterleaf",
+      "form": "Groundcover",
+      "sun": "Part shade – shade",
+      "soil": "Moist woodland",
+      "benefits": "Spreads quickly to reclaim bare soil; bumblebees and mining bees visit its flowers."
+    },
+    "iris-virginica": {
+      "id": "iris-virginica",
+      "scientificName": "Iris virginica",
+      "commonName": "Southern Blue Flag Iris",
+      "form": "Perennial",
+      "sun": "Full sun – part shade",
+      "soil": "Wet to saturated",
+      "benefits": "Native wetland iris for rain gardens and pond edges; bumblebee nectar source."
+    },
+    "asclepias-incarnata": {
+      "id": "asclepias-incarnata",
+      "scientificName": "Asclepias incarnata",
+      "commonName": "Swamp Milkweed",
+      "form": "Perennial",
+      "sun": "Full sun",
+      "soil": "Moist to wet",
+      "benefits": "Monarch caterpillar host plant; pink nectar-rich flowers in midsummer."
+    },
+    "verbena-hastata": {
+      "id": "verbena-hastata",
+      "scientificName": "Verbena hastata",
+      "commonName": "Blue Vervain",
+      "form": "Perennial",
+      "sun": "Full sun",
+      "soil": "Moist to wet",
+      "benefits": "Purple-blue flower spikes like loosestrife, but native; seeds feed cardinals and sparrows."
+    },
+    "eutrochium-maculatum": {
+      "id": "eutrochium-maculatum",
+      "scientificName": "Eutrochium maculatum",
+      "commonName": "Spotted Joe-Pye Weed",
+      "form": "Perennial",
+      "sun": "Full sun – part shade",
+      "soil": "Moist",
+      "benefits": "Tall mauve flower heads that are a magnet for swallowtail butterflies."
+    },
+    "celastrus-scandens": {
+      "id": "celastrus-scandens",
+      "scientificName": "Celastrus scandens",
+      "commonName": "American Bittersweet",
+      "form": "Vine",
+      "sun": "Full sun",
+      "soil": "Average, well drained",
+      "benefits": "The native bittersweet; orange fruit only at branch tips. Winter food for birds."
+    },
+    "echinacea-purpurea": {
+      "id": "echinacea-purpurea",
+      "scientificName": "Echinacea purpurea",
+      "commonName": "Purple Coneflower",
+      "form": "Perennial",
+      "sun": "Full sun – part shade",
+      "soil": "Average to dry",
+      "benefits": "Long-blooming nectar source for bees and butterflies; goldfinches eat the seed heads."
+    },
+    "rudbeckia-hirta": {
+      "id": "rudbeckia-hirta",
+      "scientificName": "Rudbeckia hirta",
+      "commonName": "Black-eyed Susan",
+      "form": "Perennial",
+      "sun": "Full sun",
+      "soil": "Average to dry",
+      "benefits": "Fast-establishing native that quickly covers disturbed soil; feeds bees and finches."
+    },
+    "monarda-fistulosa": {
+      "id": "monarda-fistulosa",
+      "scientificName": "Monarda fistulosa",
+      "commonName": "Wild Bergamot",
+      "form": "Perennial",
+      "sun": "Full sun – part shade",
+      "soil": "Average to dry",
+      "benefits": "Lavender blooms that support bumblebees, hummingbird moths and hummingbirds."
+    },
+    "asclepias-syriaca": {
+      "id": "asclepias-syriaca",
+      "scientificName": "Asclepias syriaca",
+      "commonName": "Common Milkweed",
+      "form": "Perennial",
+      "sun": "Full sun",
+      "soil": "Adaptable",
+      "benefits": "Primary monarch host plant; fragrant flowers serve dozens of pollinator species."
+    },
+    "carex-pensylvanica": {
+      "id": "carex-pensylvanica",
+      "scientificName": "Carex pensylvanica",
+      "commonName": "Pennsylvania Sedge",
+      "form": "Grass / sedge",
+      "sun": "Part shade – shade",
+      "soil": "Dry to average",
+      "benefits": "Fine-textured native lawn alternative for shady yards; holds soil under trees."
+    },
+    "spartina-pectinata": {
+      "id": "spartina-pectinata",
+      "scientificName": "Spartina pectinata",
+      "commonName": "Prairie Cordgrass",
+      "form": "Grass / sedge",
+      "sun": "Full sun",
+      "soil": "Moist to wet",
+      "benefits": "Tall native grass for wet ground; outcompetes reed canary grass once established."
+    }
+  },
+  "invasives": [
+    {
+      "id": "rhamnus-cathartica",
+      "scientificName": "Rhamnus cathartica",
+      "commonName": "Common Buckthorn",
+      "family": "Rhamnaceae",
+      "tier": 1,
+      "habitat": "Woodlands, savannas, hedgerows, residential yards",
+      "origin": "Eurasia (Europe, western Asia)",
+      "introduced": "Brought to North America in the 1800s as a hedge shrub.",
+      "impact": [
+        "Leafs out early and holds leaves late, shading out spring wildflowers and oak seedlings.",
+        "Releases emodin, which alters soil chemistry and suppresses native plants and amphibian eggs.",
+        "Berries act as a laxative for birds, spreading seed widely across Buffalo Grove yards and preserves.",
+        "Hosts soybean aphid and crown rust that harm Illinois agriculture."
+      ],
+      "identification": "Shrub or small tree; oval, finely toothed leaves with curving veins; small thorn at branch tips; clusters of black berries on female plants; bright orange inner bark.",
+      "bestTiming": "Late October – November, when buckthorn is still green and most native shrubs have dropped their leaves.",
+      "eradication": [
+        "Confirm ID: scrape the bark — orange inner wood and a thorn at the twig tip indicate buckthorn.",
+        "Hand-pull seedlings under ~3/8\" diameter when soil is moist; extract the full root crown to prevent resprouting.",
+        "For stems up to 2\" use a weed wrench or root talon, levering out the entire root crown.",
+        "For larger stems, cut close to the ground and immediately treat the cut stump (within 5 minutes) with a labeled herbicide such as triclopyr or glyphosate, following the label exactly.",
+        "Strip and bag any berries before moving brush so seeds are not dropped along the way.",
+        "Return each spring and fall for 3–5 years to pull seedlings from the seed bank."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "safety": "Wear gloves and eye protection. Herbicide use near water requires an aquatic-labeled product — consult the Lake County Forest Preserves.",
+      "replacements": [
+        "corylus-americana",
+        "cornus-sericea",
+        "viburnum-lentago"
+      ]
+    },
+    {
+      "id": "frangula-alnus",
+      "scientificName": "Frangula alnus",
+      "synonyms": [
+        "Rhamnus frangula"
+      ],
+      "commonName": "Glossy Buckthorn",
+      "family": "Rhamnaceae",
+      "tier": 1,
+      "habitat": "Wetlands, fens, wet woods, stream corridors",
+      "origin": "Europe, western Asia and North Africa",
+      "introduced": "Planted as an ornamental hedge (including \"Tallhedge\") in the 20th century.",
+      "impact": [
+        "Invades high-quality fens and sedge meadows, forming dense thickets.",
+        "Shades out rare wetland orchids and sedges in Lake County preserves.",
+        "Seeds spread by birds along Buffalo Creek and Aptakisic Creek corridors."
+      ],
+      "identification": "Glossy, untoothed oval leaves; no thorns; berries ripen from red to black; pale lenticels on bark.",
+      "bestTiming": "Late fall, or winter when wetland soils are frozen and accessible.",
+      "eradication": [
+        "Pull seedlings by hand, taking the whole root.",
+        "Lever out stems under 2\" with a weed wrench.",
+        "Cut larger stems and treat stumps the same day with an aquatic-labeled herbicide where near water.",
+        "Bag and remove all fruiting branches.",
+        "Monitor wetland edges each season for resprouts."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "safety": "Work in wetlands only with permission; herbicide near water requires an aquatic label and may require a licensed applicator.",
+      "replacements": [
+        "cornus-sericea",
+        "viburnum-lentago",
+        "physocarpus-opulifolius"
+      ]
+    },
+    {
+      "id": "alliaria-petiolata",
+      "scientificName": "Alliaria petiolata",
+      "commonName": "Garlic Mustard",
+      "family": "Brassicaceae",
+      "tier": 1,
+      "habitat": "Woodland floors, shaded yards, trail edges, floodplains",
+      "origin": "Europe",
+      "introduced": "Brought by settlers in the 1860s as a culinary and medicinal herb.",
+      "impact": [
+        "Exudes sinigrin, which disrupts the mycorrhizal fungi that native trees and wildflowers rely on.",
+        "A single plant produces hundreds of seeds that stay viable in soil for up to 10 years.",
+        "Forms dense carpets that crowd out trillium, wild geranium and spring ephemerals.",
+        "Toxic to larvae of the native West Virginia white butterfly, which mistakes it for a host plant."
+      ],
+      "identification": "Biennial. Year 1: low rosette of kidney-shaped, scalloped leaves. Year 2: 1–3 ft stalk with triangular, toothed leaves and small white 4-petaled flowers. Crushed leaves smell like garlic.",
+      "bestTiming": "April – early June, before seed pods (siliques) ripen.",
+      "eradication": [
+        "Pull second-year flowering plants in spring before seed pods form — grip low and pull slowly.",
+        "Extract the entire S-shaped root crown; snapped roots can resprout.",
+        "Pull first-year rosettes any time the ground is soft.",
+        "If seed pods have formed, cut stalks at the base and bag immediately — pods ripen even after pulling.",
+        "Avoid disturbing soil more than necessary; bare soil invites new seedlings.",
+        "Revisit the same patch every spring for at least 5 years to exhaust the seed bank."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "replacements": [
+        "geranium-maculatum",
+        "asarum-canadense",
+        "hydrophyllum-virginianum"
+      ]
+    },
+    {
+      "id": "lythrum-salicaria",
+      "scientificName": "Lythrum salicaria",
+      "commonName": "Purple Loosestrife",
+      "family": "Lythraceae",
+      "tier": 1,
+      "habitat": "Marshes, pond and detention-basin edges, ditches, wet prairie",
+      "origin": "Europe and Asia",
+      "introduced": "Arrived in ship ballast and as an ornamental garden plant in the early 1800s.",
+      "impact": [
+        "One mature plant can release over 2 million seeds per year.",
+        "Converts diverse wetlands into monocultures with little value to waterfowl.",
+        "Clogs drainage and detention basins common across Buffalo Grove subdivisions.",
+        "Listed under the Illinois Exotic Weed Act — illegal to sell or plant in Illinois."
+      ],
+      "identification": "Square stems 3–7 ft tall; lance-shaped leaves opposite or whorled; dense magenta flower spikes with 5–7 crinkled petals, July – September.",
+      "bestTiming": "July – August, while flowering and easy to spot, before seed set.",
+      "eradication": [
+        "Dig out young plants with a garden fork, removing the entire woody root mass.",
+        "On established plants, clip and bag all flower spikes before seeds form.",
+        "Cut stems and treat with an aquatic-labeled herbicide only if you are licensed or working with the preserve district.",
+        "Report large stands: the Forest Preserves use Galerucella leaf beetles as biocontrol.",
+        "Rinse boots and tools before leaving the site — seeds travel in mud."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "safety": "Do not apply non-aquatic herbicides near water. Detention basins may be owned by an HOA or the Village — get permission first.",
+      "replacements": [
+        "iris-virginica",
+        "asclepias-incarnata",
+        "verbena-hastata",
+        "eutrochium-maculatum"
+      ]
+    },
+    {
+      "id": "lonicera-maackii",
+      "scientificName": "Lonicera maackii",
+      "commonName": "Amur Honeysuckle",
+      "family": "Caprifoliaceae",
+      "tier": 1,
+      "habitat": "Woodland edges, fencerows, yards",
+      "origin": "Eastern Asia (China, Korea, Japan)",
+      "introduced": "Planted for erosion control and wildlife cover in the mid-1900s.",
+      "impact": [
+        "Dense early-leafing canopy suppresses woodland wildflowers and tree regeneration.",
+        "Low-nutrition berries are spread by birds into forest preserves.",
+        "Nests built in honeysuckle suffer higher predation rates."
+      ],
+      "identification": "Arching shrub to 15 ft; opposite, tapered leaves; hollow brown pith in stems; paired white-to-yellow flowers; red berries in fall.",
+      "bestTiming": "Early spring or late fall, when it is green and native shrubs are bare.",
+      "eradication": [
+        "Pull small plants by hand, removing the full root.",
+        "Lever out medium shrubs with a weed wrench.",
+        "Cut large shrubs at the base and treat the stump immediately with a labeled herbicide.",
+        "Bag berry-bearing branches.",
+        "Check for resprouts and seedlings for 3 years."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "replacements": [
+        "viburnum-lentago",
+        "cornus-racemosa",
+        "physocarpus-opulifolius"
+      ]
+    },
+    {
+      "id": "phragmites-australis",
+      "scientificName": "Phragmites australis",
+      "commonName": "Common Reed (non-native)",
+      "family": "Poaceae",
+      "tier": 1,
+      "habitat": "Roadside ditches, wetlands, retention ponds",
+      "origin": "Eurasia (invasive European lineage, subsp. australis)",
+      "introduced": "Introduced in ballast material in the late 1700s – 1800s.",
+      "impact": [
+        "Grows to 15 ft, forming dense stands that eliminate native wetland plants.",
+        "Raises marsh elevation with dead biomass, drying wetlands.",
+        "Creates fire hazards along roadsides."
+      ],
+      "identification": "Tall grass with blue-green leaves and dense purplish to tan plumes; rigid, ridged stems that persist through winter.",
+      "bestTiming": "Late summer – early fall (August – September).",
+      "eradication": [
+        "Do not mow or pull alone — fragments of rhizome spread the stand.",
+        "Large stands require a licensed applicator using aquatic-labeled herbicide in late summer.",
+        "Cut and remove dead stalks the following winter.",
+        "Report stands to the Forest Preserves and Lake County Stormwater Management Commission."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "safety": "Treatment near water requires a licensed applicator and may need permits.",
+      "replacements": [
+        "spartina-pectinata",
+        "iris-virginica",
+        "eutrochium-maculatum"
+      ]
+    },
+    {
+      "id": "phalaris-arundinacea",
+      "scientificName": "Phalaris arundinacea",
+      "commonName": "Reed Canary Grass",
+      "family": "Poaceae",
+      "tier": 2,
+      "habitat": "Wet meadows, creek banks, ditches, detention basins",
+      "origin": "Eurasia (aggressive cultivated strains)",
+      "introduced": "Planted widely for forage and erosion control.",
+      "impact": [
+        "Forms dense sod that excludes sedges and wildflowers.",
+        "Clogs drainage swales and slows stormwater flow."
+      ],
+      "identification": "Cool-season grass 2–6 ft; wide flat leaves; papery transparent ligule; dense compact flower panicle in June.",
+      "bestTiming": "Spring and fall.",
+      "eradication": [
+        "Small patches: smother under heavy black plastic for a full growing season.",
+        "Mow before seed heads form in June to reduce spread.",
+        "Large wetlands need a combined herbicide and replanting plan from the preserve district.",
+        "Replant immediately with native sedges and grasses."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "replacements": [
+        "spartina-pectinata",
+        "iris-virginica",
+        "asclepias-incarnata"
+      ]
+    },
+    {
+      "id": "celastrus-orbiculatus",
+      "scientificName": "Celastrus orbiculatus",
+      "commonName": "Oriental Bittersweet",
+      "family": "Celastraceae",
+      "tier": 1,
+      "habitat": "Woodland edges, fences, yards",
+      "origin": "Eastern Asia",
+      "introduced": "Sold as an ornamental vine and for fall wreaths since the 1860s.",
+      "impact": [
+        "Girdles and strangles trees; heavy vines topple canopy trees in storms.",
+        "Hybridizes with native American bittersweet, eroding its genetics."
+      ],
+      "identification": "Twining woody vine; round, finely toothed leaves; yellow capsules opening to red-orange berries along the length of the stem (native bittersweet fruits only at branch tips).",
+      "bestTiming": "Fall, when fruit makes it easy to tell from the native species.",
+      "eradication": [
+        "Confirm it is not native American bittersweet (fruit at tips only).",
+        "Pull seedlings and small vines, removing orange roots.",
+        "Cut large vines near the ground and again at head height; treat lower cut stem with a labeled herbicide.",
+        "Do not pull vines down from trees — let them die in place.",
+        "Never use the berries in wreaths or decorations."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "replacements": [
+        "celastrus-scandens",
+        "cornus-racemosa",
+        "viburnum-lentago"
+      ]
+    },
+    {
+      "id": "dipsacus-fullonum",
+      "scientificName": "Dipsacus fullonum",
+      "synonyms": [
+        "Dipsacus sylvestris",
+        "Dipsacus laciniatus"
+      ],
+      "commonName": "Common Teasel",
+      "family": "Caprifoliaceae",
+      "tier": 2,
+      "habitat": "Roadsides, prairie edges, open fields",
+      "origin": "Europe",
+      "introduced": "Brought for wool processing (fuller's teasel) and dried flower arrangements.",
+      "impact": [
+        "Spreads rapidly along tollway and road corridors into prairies.",
+        "Large rosettes smother native prairie seedlings."
+      ],
+      "identification": "Biennial; prickly stems 2–7 ft; spiny egg-shaped flower heads with purple or white flowers; leaves fused around the stem forming water cups.",
+      "bestTiming": "Rosettes in spring; flowering stalks before seed (June – July).",
+      "eradication": [
+        "Dig rosettes with a dandelion fork, cutting the taproot 2–3\" below ground.",
+        "Cut flowering stalks before seed heads mature and bag them.",
+        "Never leave cut heads on site — immature seeds can still ripen.",
+        "Monitor for 3+ years."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "replacements": [
+        "monarda-fistulosa",
+        "rudbeckia-hirta",
+        "echinacea-purpurea"
+      ]
+    },
+    {
+      "id": "reynoutria-japonica",
+      "scientificName": "Reynoutria japonica",
+      "synonyms": [
+        "Fallopia japonica",
+        "Polygonum cuspidatum"
+      ],
+      "commonName": "Japanese Knotweed",
+      "family": "Polygonaceae",
+      "tier": 1,
+      "habitat": "Stream banks, yards, roadsides",
+      "origin": "Japan, China and Korea",
+      "introduced": "Planted as an ornamental and for erosion control in the late 1800s.",
+      "impact": [
+        "Rhizomes can damage foundations, pavement and drainage structures.",
+        "A tiny root fragment can start a new colony.",
+        "Destabilizes stream banks once it crowds out deep-rooted natives."
+      ],
+      "identification": "Bamboo-like hollow, jointed stems to 10 ft; broad heart-shaped leaves in a zigzag pattern; sprays of tiny white flowers in late summer.",
+      "bestTiming": "Late summer – early fall.",
+      "eradication": [
+        "Do not dig, mow or chip — fragments regenerate.",
+        "Cut stems repeatedly through the season to exhaust rhizomes, or engage a licensed applicator.",
+        "Bag every cut stem; do not let pieces fall into water.",
+        "Expect 3–5 years of follow-up treatment."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "replacements": [
+        "cornus-sericea",
+        "physocarpus-opulifolius",
+        "eutrochium-maculatum"
+      ]
+    },
+    {
+      "id": "hesperis-matronalis",
+      "scientificName": "Hesperis matronalis",
+      "commonName": "Dame's Rocket",
+      "family": "Brassicaceae",
+      "tier": 3,
+      "habitat": "Woodland edges, roadsides, gardens",
+      "origin": "Eurasia",
+      "introduced": "Sold in \"wildflower\" seed mixes as a garden ornamental.",
+      "impact": [
+        "Escapes gardens into woodland edges, competing with native wildflowers.",
+        "Often mistaken for native phlox, so it spreads unnoticed."
+      ],
+      "identification": "Purple, pink or white 4-petaled fragrant flowers in May–June (phlox has 5 petals); alternate toothed leaves.",
+      "bestTiming": "May – June, while flowering.",
+      "eradication": [
+        "Count the petals: 4 petals = dame's rocket, 5 = native phlox.",
+        "Pull plants with roots before seed pods ripen.",
+        "Bag flowering and seeding stems.",
+        "Remove from seed mixes and gardens to stop new escapes."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "replacements": [
+        "monarda-fistulosa",
+        "geranium-maculatum",
+        "echinacea-purpurea"
+      ]
+    },
+    {
+      "id": "pastinaca-sativa",
+      "scientificName": "Pastinaca sativa",
+      "commonName": "Wild Parsnip",
+      "family": "Apiaceae",
+      "tier": 2,
+      "habitat": "Roadsides, prairies, field edges",
+      "origin": "Europe and Asia",
+      "introduced": "Escaped from cultivation as a root vegetable.",
+      "impact": [
+        "Sap causes phytophotodermatitis — severe burns and blisters when skin is exposed to sunlight.",
+        "Invades prairie restorations and roadside plantings."
+      ],
+      "identification": "Yellow flat-topped umbels in June – July; grooved stem; compound leaves with saw-toothed leaflets; 2–5 ft tall.",
+      "bestTiming": "Rosettes in spring; flowering plants before seed set.",
+      "eradication": [
+        "Wear gloves, long sleeves and eye protection — never handle bare-skinned.",
+        "Work on cloudy days or in the evening to reduce burn risk.",
+        "Cut the taproot 1–2\" below ground with a sharp spade.",
+        "Bag flower heads and cut stems before seed set."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "safety": "If sap contacts skin, wash with soap and water immediately and keep the area out of sunlight for 48 hours.",
+      "replacements": [
+        "rudbeckia-hirta",
+        "monarda-fistulosa",
+        "asclepias-syriaca"
+      ]
+    },
+    {
+      "id": "euonymus-alatus",
+      "scientificName": "Euonymus alatus",
+      "commonName": "Burning Bush",
+      "family": "Celastraceae",
+      "tier": 3,
+      "habitat": "Yards, foundation plantings, woodland edges",
+      "origin": "Northeastern Asia",
+      "introduced": "Popular landscape shrub since the 1860s for its red fall color.",
+      "impact": [
+        "Birds spread its seeds from yards into nearby forest preserves.",
+        "Forms dense understory thickets in woodlands."
+      ],
+      "identification": "Shrub with corky \"wings\" along green twigs; brilliant red fall color; small orange-red seeds.",
+      "bestTiming": "Any time; easiest to spot in October when it turns red.",
+      "eradication": [
+        "Pull seedlings found in woods or beds.",
+        "Dig out landscape shrubs, removing the root ball.",
+        "Replace with a native shrub with comparable fall color."
+      ],
+      "disposal": "Seal plants, seed heads and berries in heavy plastic (contractor) bags and set them out with household garbage for landfill. Do not put invasive plants in yard-waste carts, municipal brush pickup, or backyard compost — seeds survive composting and spread the infestation. Confirm with your hauler; SWALCO guidance for Lake County follows this rule.",
+      "replacements": [
+        "viburnum-lentago",
+        "cornus-racemosa",
+        "physocarpus-opulifolius"
+      ]
+    }
+  ]
+}

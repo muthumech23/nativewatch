@@ -1,0 +1,564 @@
+// Bioglow NativeWatch — API + static server.
+// Run: npm run build && npm start   (see .env.example for settings)
+import express from 'express';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { config } from './config.js';
+import { audit, db, newId, now } from './db.js';
+import { emailConfigured, sendMail, templates } from './mailer.js';
+import {
+  listSpecies,
+  matchInvasive,
+  matchNative,
+  parseSpeciesInput,
+  registryRevision,
+  rowToEntry,
+  slugify,
+} from './registry.js';
+import {
+  clean,
+  decryptSecret,
+  encryptSecret,
+  hashPassword,
+  hashToken,
+  isEmail,
+  randomToken,
+  rateLimiter,
+  validatePassword,
+  verifyPassword,
+} from './security.js';
+
+const PLANTNET_ENDPOINT = 'https://my-api.plantnet.org/v2/identify/all';
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Access comes from .env, not from the database: OWNER_EMAIL is the owner, anyone listed in ADMIN_EMAILS is an
+ * admin, and every other account is a member. Computed on each request, so editing .env and restarting changes access.
+ */
+const roleFor = (email) => (email === config.ownerEmail ? 'owner' : config.adminEmails.has(email) ? 'admin' : 'member');
+const isAdminRole = (role) => role === 'owner' || role === 'admin';
+
+const publicUser = (u) =>
+  u && {
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    role: roleFor(u.email),
+    status: u.status,
+    createdAt: u.created_at,
+    lastLoginAt: u.last_login_at,
+  };
+const getUserById = (id) => db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+const getUserByEmail = (email) => db.prepare('SELECT * FROM users WHERE email = ?').get(email.toLowerCase());
+
+function parseCookies(header = '') {
+  return Object.fromEntries(
+    header
+      .split(';')
+      .map((c) => c.trim().split('='))
+      .filter(([k, v]) => k && v)
+      .map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]),
+  );
+}
+
+function setSessionCookie(res, token, maxAgeSec) {
+  const secure = config.production || config.appUrl.startsWith('https://');
+  res.setHeader(
+    'Set-Cookie',
+    `${config.cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`,
+  );
+}
+
+function createSession(res, user) {
+  const token = randomToken();
+  const expires = new Date(Date.now() + config.sessionDays * 864e5).toISOString();
+  db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)').run(hashToken(token), user.id, now(), expires);
+  db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now(), user.id);
+  setSessionCookie(res, token, config.sessionDays * 86400);
+}
+
+function createSetupToken(userId) {
+  const token = randomToken();
+  const expires = new Date(Date.now() + config.inviteHours * 36e5).toISOString();
+  db.prepare("UPDATE tokens SET used_at = ? WHERE user_id = ? AND purpose = 'setup' AND used_at IS NULL").run(now(), userId);
+  db.prepare("INSERT INTO tokens (token_hash, user_id, purpose, expires_at) VALUES (?,?, 'setup', ?)").run(hashToken(token), userId, expires);
+  return `${config.appUrl}/?invite=${token}`;
+}
+
+function maskKey(row) {
+  return {
+    id: row.id,
+    provider: row.provider,
+    label: row.label,
+    masked: `••••••••${row.last4}`,
+    active: Boolean(row.active),
+    createdBy: row.created_by_email ?? null,
+    createdAt: row.created_at,
+    lastUsedAt: row.last_used_at,
+    useCount: row.use_count,
+  };
+}
+
+function activePlantnetKey() {
+  const row = db.prepare("SELECT * FROM api_keys WHERE provider = 'plantnet' AND active = 1 LIMIT 1").get();
+  if (row) {
+    try {
+      return { id: row.id, value: decryptSecret(row) };
+    } catch {
+      console.error('[keys] could not decrypt active key — was KEY_ENCRYPTION_SECRET changed?');
+    }
+  }
+  return config.envPlantnetKey ? { id: null, value: config.envPlantnetKey } : null;
+}
+
+// ---------------------------------------------------------------------------
+// Middleware
+// ---------------------------------------------------------------------------
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  // CSRF guard: state-changing requests must come from our own front end.
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('x-ir96') !== '1') {
+    return res.status(403).json({ error: 'Missing request header.' });
+  }
+  const token = parseCookies(req.headers.cookie)[config.cookieName];
+  if (token) {
+    const s = db.prepare('SELECT * FROM sessions WHERE token_hash = ?').get(hashToken(token));
+    if (s && s.expires_at > now()) {
+      const u = getUserById(s.user_id);
+      if (u && u.status === 'active') req.user = u;
+    }
+  }
+  next();
+});
+
+const requireUser = (req, res, next) => (req.user ? next() : res.status(401).json({ error: 'Sign in required.' }));
+const requireAdmin = (req, res, next) => {
+  if (!req.user) return res.status(401).json({ error: 'Sign in required.' });
+  return isAdminRole(roleFor(req.user.email)) ? next() : res.status(403).json({ error: 'Admin access required.' });
+};
+const requireOwner = (req, res, next) => {
+  if (!req.user) return res.status(401).json({ error: 'Sign in required.' });
+  return roleFor(req.user.email) === 'owner' ? next() : res.status(403).json({ error: 'Owner access required.' });
+};
+
+const json = express.json({ limit: '32kb' });
+const signupLimit = rateLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
+const loginLimit = rateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+const identifyLimit = rateLimiter({ windowMs: 60 * 1000, max: 20 });
+// Guests share the Pl@ntNet quota with everyone, so they get a smaller hourly allowance per network.
+const guestIdentifyLimit = rateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
+
+// ---------------------------------------------------------------------------
+// Public endpoints
+// ---------------------------------------------------------------------------
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'ir96-scanner' }));
+
+app.get('/api/config', (_req, res) => {
+  const managed = db.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE provider = 'plantnet' AND active = 1").get().n > 0;
+  res.json({ plantnet: { active: managed || Boolean(config.envPlantnetKey), source: managed ? 'admin' : config.envPlantnetKey ? 'env' : 'none' } });
+});
+
+// The invasive list the app checks scans against. Public: anyone can read it.
+app.get('/api/registry', (_req, res) => {
+  res.json({ revision: registryRevision(), invasives: listSpecies() });
+});
+
+/** Store a signed-in person's live scan, checked here against the admin-managed list. */
+function saveScan(user, plantnet, q) {
+  const results = Array.isArray(plantnet?.results) ? plantnet.results : [];
+  const top = results[0];
+  if (!top?.species?.scientificNameWithoutAuthor) return null;
+  const sci = top.species.scientificNameWithoutAuthor;
+  const invasive = matchInvasive(sci);
+  const status = invasive ? 'invasive' : matchNative(sci) ? 'native' : 'unlisted';
+  const num = (v, min, max) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= min && n <= max ? n : null;
+  };
+  const id = newId();
+  db.prepare(
+    `INSERT INTO scans (id, user_id, created_at, scientific_name, common_name, family, score, registry_status, species_id, lat, lng, location_label, alternatives)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    id,
+    user.id,
+    now(),
+    sci,
+    top.species.commonNames?.[0] ?? sci,
+    top.species.family?.scientificNameWithoutAuthor ?? null,
+    Number(top.score) || 0,
+    status,
+    invasive?.id ?? null,
+    num(q.lat, -90, 90),
+    num(q.lng, -180, 180),
+    clean(q.site, 120) || null,
+    JSON.stringify(results.slice(1, 4).map((r) => ({ name: r.species?.scientificNameWithoutAuthor, score: r.score }))),
+  );
+  return { scanId: id, registryStatus: status, speciesId: invasive?.id ?? null };
+}
+
+// Pl@ntNet proxy: the key never leaves the server. Signed-in people's scans are saved to their account.
+app.post('/api/identify', express.raw({ type: 'image/*', limit: '8mb' }), async (req, res) => {
+  if (!identifyLimit(req.ip)) return res.status(429).json({ error: 'Too many scans — wait a minute.' });
+  if (!req.user && !guestIdentifyLimit(req.ip)) {
+    return res.status(429).json({ error: 'Guest scan limit reached for this hour. Sign in to keep scanning.' });
+  }
+  const key = activePlantnetKey();
+  if (!key) return res.status(503).json({ error: 'No Pl@ntNet key is configured.' });
+  if (!req.body?.length) return res.status(400).json({ error: 'Send the photo as an image/* request body.' });
+  try {
+    const form = new FormData();
+    form.append('images', new Blob([req.body], { type: req.get('content-type') || 'image/jpeg' }), 'capture.jpg');
+    form.append('organs', 'auto');
+    const url = `${PLANTNET_ENDPOINT}?api-key=${encodeURIComponent(key.value)}&lang=en&nb-results=5&include-related-images=false`;
+    const upstream = await fetch(url, { method: 'POST', body: form });
+    if (key.id) {
+      db.prepare('UPDATE api_keys SET last_used_at = ?, use_count = use_count + 1 WHERE id = ?').run(now(), key.id);
+    }
+    const body = await upstream.text();
+    if (upstream.ok && req.user) {
+      try {
+        const data = JSON.parse(body);
+        const saved = saveScan(req.user, data, req.query);
+        if (saved) return res.json({ ...data, saved });
+      } catch (err) {
+        console.error('[scans] could not save scan:', err.message);
+      }
+    }
+    res.status(upstream.status).type('application/json').send(body);
+  } catch (err) {
+    res.status(502).json({ error: `Pl@ntNet unreachable: ${err.message}` });
+  }
+});
+
+// Contact form → emailed to the owner (reply-to the sender) with a confirmation to the sender.
+const contactLimit = rateLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
+const CONTACT_TOPICS = new Set(['General question', 'Report a problem', 'Data correction', 'Partnership', 'Other']);
+app.post('/api/contact', json, async (req, res) => {
+  if (!contactLimit(req.ip)) return res.status(429).json({ error: 'Too many messages from this network. Try again later.' });
+  if (clean(req.body?.website, 200)) return res.json({ ok: true }); // honeypot
+  const name = clean(req.body?.name, 120);
+  const email = clean(req.body?.email, 254).toLowerCase();
+  const subject = clean(req.body?.subject, 60);
+  const message = clean(req.body?.message, 4000);
+  if (!name || !isEmail(email) || !CONTACT_TOPICS.has(subject) || message.length < 10) {
+    return res.status(400).json({ error: 'Name, a valid email, a topic and a message (10+ characters) are required.' });
+  }
+  const c = { name, email, subject, message, created_at: now() };
+  audit(null, 'contact.received', `${name} <${email}> — ${subject}`);
+  await sendMail({ to: config.ownerEmail, replyTo: email, ...templates.contactToOwner(c) });
+  await sendMail({ to: email, ...templates.contactReceived(c) });
+  res.status(201).json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+app.post('/api/auth/login', json, async (req, res) => {
+  const email = clean(req.body?.email, 254).toLowerCase();
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!loginLimit(`${req.ip}:${email}`)) return res.status(429).json({ error: 'Too many attempts. Wait 15 minutes.' });
+  const user = email ? getUserByEmail(email) : null;
+  const ok = user && user.status === 'active' && (await verifyPassword(password, user.password_hash));
+  if (!ok) return res.status(401).json({ error: 'Email or password is incorrect.' });
+  createSession(res, user);
+  audit(user, 'auth.login');
+  res.json({ user: publicUser(user) });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const token = parseCookies(req.headers.cookie)[config.cookieName];
+  if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+  setSessionCookie(res, '', 0);
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/me', (req, res) => res.json({ user: publicUser(req.user) ?? null }));
+
+// Self-service account: the email gets a setup link. The response never includes the link, so a request
+// cannot be used to claim someone else's address.
+app.post('/api/auth/signup', json, async (req, res) => {
+  if (!signupLimit(req.ip)) return res.status(429).json({ error: 'Too many sign-ups from this network. Try again later.' });
+  const name = clean(req.body?.name, 120);
+  const email = clean(req.body?.email, 254).toLowerCase();
+  if (!name || !isEmail(email)) return res.status(400).json({ error: 'Enter your name and a valid email address.' });
+
+  const existing = getUserByEmail(email);
+  if (!existing) {
+    const id = newId();
+    db.prepare("INSERT INTO users (id, email, name, role, status, created_at) VALUES (?,?,?, 'member', 'invited', ?)").run(id, email, name, now());
+    audit(null, 'account.created', `${name} <${email}>`);
+    const link = createSetupToken(id);
+    await sendMail({ to: email, ...templates.accountSetup(name, link, config.inviteHours) });
+  } else if (existing.status === 'active') {
+    await sendMail({ to: email, ...templates.accountExists(existing.name) });
+  } else if (existing.status === 'invited') {
+    const link = createSetupToken(existing.id);
+    await sendMail({ to: email, ...templates.accountSetup(existing.name, link, config.inviteHours) });
+  }
+  res.status(202).json({ ok: true });
+});
+
+app.get('/api/auth/invite', (req, res) => {
+  const t = db.prepare("SELECT * FROM tokens WHERE token_hash = ? AND purpose = 'setup'").get(hashToken(req.query.token || ''));
+  if (!t || t.used_at || t.expires_at < now()) return res.status(404).json({ error: 'This link is invalid or has expired.' });
+  const u = getUserById(t.user_id);
+  res.json({ email: u.email, name: u.name, role: roleFor(u.email) });
+});
+
+app.post('/api/auth/setup', json, async (req, res) => {
+  const t = db.prepare("SELECT * FROM tokens WHERE token_hash = ? AND purpose = 'setup'").get(hashToken(req.body?.token || ''));
+  if (!t || t.used_at || t.expires_at < now()) return res.status(400).json({ error: 'This link is invalid or has expired.' });
+  const problem = validatePassword(req.body?.password);
+  if (problem) return res.status(400).json({ error: problem });
+  const hash = await hashPassword(req.body.password);
+  db.prepare("UPDATE users SET password_hash = ?, status = 'active' WHERE id = ?").run(hash, t.user_id);
+  db.prepare('UPDATE tokens SET used_at = ? WHERE token_hash = ?').run(now(), t.token_hash);
+  const user = getUserById(t.user_id);
+  createSession(res, user);
+  audit(user, 'auth.password_set');
+  res.json({ user: publicUser(user) });
+});
+
+app.post('/api/auth/password', json, requireUser, async (req, res) => {
+  if (!(await verifyPassword(req.body?.current || '', req.user.password_hash))) {
+    return res.status(400).json({ error: 'Current password is incorrect.' });
+  }
+  const problem = validatePassword(req.body?.next);
+  if (problem) return res.status(400).json({ error: problem });
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(req.body.next), req.user.id);
+  audit(req.user, 'auth.password_changed');
+  res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Admins (env-listed) and owner: API keys, activity
+// ---------------------------------------------------------------------------
+const KEY_PROVIDERS = new Set(['plantnet']);
+
+app.get('/api/admin/keys', requireAdmin, (_req, res) => {
+  const rows = db
+    .prepare('SELECT k.*, u.email AS created_by_email FROM api_keys k LEFT JOIN users u ON u.id = k.created_by ORDER BY k.created_at DESC')
+    .all();
+  res.json({ keys: rows.map(maskKey), envFallback: Boolean(config.envPlantnetKey) });
+});
+
+app.post('/api/admin/keys', json, requireAdmin, (req, res) => {
+  const provider = clean(req.body?.provider || 'plantnet', 40);
+  const label = clean(req.body?.label, 80);
+  const value = clean(req.body?.value, 400);
+  if (!KEY_PROVIDERS.has(provider)) return res.status(400).json({ error: 'Unsupported provider.' });
+  if (!label || value.length < 8) return res.status(400).json({ error: 'A label and a full API key are required.' });
+  const id = newId();
+  const enc = encryptSecret(value);
+  const activate = req.body?.activate !== false;
+  db.exec('BEGIN');
+  try {
+    if (activate) db.prepare('UPDATE api_keys SET active = 0 WHERE provider = ?').run(provider);
+    db.prepare('INSERT INTO api_keys (id, provider, label, ciphertext, iv, tag, last4, active, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)').run(
+      id, provider, label, enc.ciphertext, enc.iv, enc.tag, value.slice(-4), activate ? 1 : 0, req.user.id, now(),
+    );
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  audit(req.user, 'key.added', `${provider} "${label}" ••••${value.slice(-4)}${activate ? ' (activated)' : ''}`);
+  res.status(201).json({ ok: true });
+});
+
+app.post('/api/admin/keys/:id/activate', requireAdmin, (req, res) => {
+  const k = db.prepare('SELECT * FROM api_keys WHERE id = ?').get(req.params.id);
+  if (!k) return res.status(404).json({ error: 'Key not found.' });
+  db.exec('BEGIN');
+  db.prepare('UPDATE api_keys SET active = 0 WHERE provider = ?').run(k.provider);
+  db.prepare('UPDATE api_keys SET active = 1 WHERE id = ?').run(k.id);
+  db.exec('COMMIT');
+  audit(req.user, 'key.activated', `${k.provider} "${k.label}" ••••${k.last4}`);
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/keys/:id/deactivate', requireAdmin, (req, res) => {
+  const k = db.prepare('SELECT * FROM api_keys WHERE id = ?').get(req.params.id);
+  if (!k) return res.status(404).json({ error: 'Key not found.' });
+  db.prepare('UPDATE api_keys SET active = 0 WHERE id = ?').run(k.id);
+  audit(req.user, 'key.deactivated', `${k.provider} "${k.label}" ••••${k.last4}`);
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/keys/:id', requireAdmin, (req, res) => {
+  const k = db.prepare('SELECT * FROM api_keys WHERE id = ?').get(req.params.id);
+  if (!k) return res.status(404).json({ error: 'Key not found.' });
+  db.prepare('DELETE FROM api_keys WHERE id = ?').run(k.id);
+  audit(req.user, 'key.deleted', `${k.provider} "${k.label}" ••••${k.last4}`);
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/audit', requireAdmin, (req, res) => {
+  // Admins see key activity; the owner sees everything.
+  const rows =
+    roleFor(req.user.email) === 'owner'
+      ? db.prepare('SELECT at, actor, action, detail FROM audit ORDER BY id DESC LIMIT 100').all()
+      : db
+          .prepare("SELECT at, actor, action, detail FROM audit WHERE action LIKE 'key.%' OR action LIKE 'species.%' ORDER BY id DESC LIMIT 100")
+          .all();
+  res.json({ events: rows });
+});
+
+app.get('/api/admin/outbox', requireOwner, (_req, res) => {
+  const rows = db.prepare('SELECT id, at, to_addr AS "to", subject, delivered, error FROM outbox ORDER BY id DESC LIMIT 50').all();
+  res.json({ messages: rows, emailConfigured: emailConfigured() });
+});
+
+// ---------------------------------------------------------------------------
+// Scans saved to accounts
+// ---------------------------------------------------------------------------
+const scanRow = (r) => ({
+  id: r.id,
+  createdAt: r.created_at,
+  scientificName: r.scientific_name,
+  commonName: r.common_name,
+  score: r.score,
+  registryStatus: r.registry_status,
+  speciesId: r.species_id,
+  lat: r.lat,
+  lng: r.lng,
+  site: r.location_label,
+  ...(r.observer !== undefined ? { observer: r.observer } : {}),
+});
+
+app.get('/api/scans', requireUser, (req, res) => {
+  const rows = db.prepare('SELECT * FROM scans WHERE user_id = ? ORDER BY created_at DESC LIMIT 100').all(req.user.id);
+  const total = db.prepare('SELECT COUNT(*) AS n FROM scans WHERE user_id = ?').get(req.user.id).n;
+  res.json({ total, scans: rows.map(scanRow) });
+});
+
+// ---------------------------------------------------------------------------
+// Admins: the invasive plant list and community scans
+// ---------------------------------------------------------------------------
+app.get('/api/admin/species', requireAdmin, (_req, res) => {
+  res.json({ revision: registryRevision(), species: listSpecies({ includeInactive: true }) });
+});
+
+function upsertSpecies(req, res, existing) {
+  const parsed = parseSpeciesInput(req.body);
+  if (parsed.error) return res.status(400).json({ error: parsed.error });
+  const { entry, active } = parsed;
+  const clash = db.prepare('SELECT id FROM invasive_species WHERE scientific_name = ? COLLATE NOCASE').get(entry.scientificName);
+  if (clash && clash.id !== existing?.id) return res.status(409).json({ error: `${entry.scientificName} is already on the list.` });
+
+  const t = now();
+  if (existing) {
+    db.prepare(
+      'UPDATE invasive_species SET scientific_name = ?, common_name = ?, tier = ?, details = ?, active = ?, updated_at = ?, updated_by = ? WHERE id = ?',
+    ).run(entry.scientificName, entry.commonName, entry.tier, JSON.stringify(entry), active ? 1 : 0, t, req.user.email, existing.id);
+    audit(req.user, 'species.updated', `${entry.commonName} (${entry.scientificName})${active ? '' : ' — inactive'}`);
+    return res.json({ species: rowToEntry(db.prepare('SELECT * FROM invasive_species WHERE id = ?').get(existing.id)) });
+  }
+  let id = slugify(entry.scientificName) || newId();
+  if (db.prepare('SELECT 1 FROM invasive_species WHERE id = ?').get(id)) id = `${id}-${newId().slice(0, 6)}`;
+  db.prepare(
+    'INSERT INTO invasive_species (id, scientific_name, common_name, tier, details, active, created_at, updated_at, updated_by) VALUES (?,?,?,?,?,?,?,?,?)',
+  ).run(id, entry.scientificName, entry.commonName, entry.tier, JSON.stringify(entry), active ? 1 : 0, t, t, req.user.email);
+  audit(req.user, 'species.added', `${entry.commonName} (${entry.scientificName}), tier ${entry.tier}`);
+  return res.status(201).json({ species: rowToEntry(db.prepare('SELECT * FROM invasive_species WHERE id = ?').get(id)) });
+}
+
+app.post('/api/admin/species', express.json({ limit: '64kb' }), requireAdmin, (req, res) => upsertSpecies(req, res, null));
+
+app.put('/api/admin/species/:id', express.json({ limit: '64kb' }), requireAdmin, (req, res) => {
+  const existing = db.prepare('SELECT * FROM invasive_species WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Species not found.' });
+  return upsertSpecies(req, res, existing);
+});
+
+app.delete('/api/admin/species/:id', requireAdmin, (req, res) => {
+  const existing = db.prepare('SELECT * FROM invasive_species WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Species not found.' });
+  db.prepare('DELETE FROM invasive_species WHERE id = ?').run(existing.id);
+  // Keep the timestamp moving so the revision changes even when the newest row was the one deleted.
+  db.prepare('UPDATE invasive_species SET updated_at = ? WHERE id = (SELECT id FROM invasive_species ORDER BY updated_at DESC LIMIT 1)').run(now());
+  audit(req.user, 'species.deleted', `${existing.common_name} (${existing.scientific_name})`);
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/scans', requireAdmin, (_req, res) => {
+  const rows = db
+    .prepare('SELECT s.*, u.name AS observer FROM scans s JOIN users u ON u.id = s.user_id ORDER BY s.created_at DESC LIMIT 100')
+    .all();
+  const counts = Object.fromEntries(
+    db.prepare('SELECT registry_status AS status, COUNT(*) AS n FROM scans GROUP BY registry_status').all().map((r) => [r.status, r.n]),
+  );
+  res.json({ scans: rows.map(scanRow), counts: { invasive: counts.invasive ?? 0, native: counts.native ?? 0, unlisted: counts.unlisted ?? 0 } });
+});
+
+app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
+app.use('/api', (err, _req, res, _next) => {
+  console.error('[api]', err);
+  res.status(500).json({ error: 'Server error.' });
+});
+
+// ---------------------------------------------------------------------------
+// Static front end
+// ---------------------------------------------------------------------------
+if (existsSync(config.distDir)) {
+  app.use(express.static(config.distDir, { index: 'index.html' }));
+  app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(config.distDir, 'index.html')));
+}
+
+// ---------------------------------------------------------------------------
+// Owner bootstrap — links OWNER_EMAIL to the owner credentials.
+// ---------------------------------------------------------------------------
+async function bootstrapOwner() {
+  let owner = db.prepare("SELECT * FROM users WHERE role = 'owner'").get();
+  if (!owner) {
+    const id = newId();
+    db.prepare("INSERT INTO users (id, email, name, role, status, created_at) VALUES (?,?,?, 'owner', 'invited', ?)").run(id, config.ownerEmail, config.ownerName, now());
+    owner = getUserById(id);
+    audit(null, 'owner.created', config.ownerEmail);
+  } else if (owner.email !== config.ownerEmail) {
+    db.prepare('UPDATE users SET email = ? WHERE id = ?').run(config.ownerEmail, owner.id);
+    audit(null, 'owner.email_changed', `${owner.email} → ${config.ownerEmail}`);
+    owner = getUserById(owner.id);
+  }
+  // OWNER_NAME in .env is the owner's display name; apply edits to it on every start.
+  if (process.env.OWNER_NAME && owner.name !== config.ownerName) {
+    db.prepare('UPDATE users SET name = ? WHERE id = ?').run(config.ownerName, owner.id);
+    audit(null, 'owner.name_changed', `${owner.name} → ${config.ownerName}`);
+    owner = getUserById(owner.id);
+  }
+
+  if (!owner.password_hash && config.ownerInitialPassword) {
+    const problem = validatePassword(config.ownerInitialPassword);
+    if (problem) throw new Error(`OWNER_PASSWORD: ${problem}`);
+    db.prepare("UPDATE users SET password_hash = ?, status = 'active' WHERE id = ?").run(await hashPassword(config.ownerInitialPassword), owner.id);
+    audit(null, 'owner.password_from_env');
+    console.log(`[owner] ${owner.email} activated with OWNER_PASSWORD. Remove it from the environment now.`);
+    return;
+  }
+
+  if (!owner.password_hash) {
+    const pending = db
+      .prepare("SELECT 1 FROM tokens WHERE user_id = ? AND purpose = 'setup' AND used_at IS NULL AND expires_at > ?")
+      .get(owner.id, now());
+    if (!pending) {
+      const link = createSetupToken(owner.id);
+      await sendMail({ to: owner.email, ...templates.ownerSetup(link, config.inviteHours) });
+      console.log(`[owner] Setup link for ${owner.email}:\n  ${link}`);
+    } else {
+      console.log(`[owner] ${owner.email} has an unused setup link (check that inbox or the server log).`);
+    }
+  }
+}
+
+await bootstrapOwner();
+console.log(`[admin] Admin access: owner ${config.ownerEmail}${config.adminEmails.size ? `, plus ${[...config.adminEmails].join(', ')}` : ' (ADMIN_EMAILS is empty)'}`);
+app.listen(config.port, () => {
+  console.log(`Bioglow NativeWatch server on ${config.appUrl} (port ${config.port}) — email ${emailConfigured() ? 'via SMTP' : 'to console (SMTP not set)'}`);
+});

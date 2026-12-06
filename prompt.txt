@@ -1,0 +1,21 @@
+Lets review the scanner application we have currently - We wanted to build a Bioglow (biodiversity) support application web + mobile app - core functionality should be to scan any plants and to identify the plants we are planning to use Planet@Net API to get plant information and we will store the scan information which we need to validate against local community invasive plants list (we are planning to manage this list through admin UI) change the first page as a home page, with sign in not being thrown at users but certain features barred from access by not signed in users. It should say it is currently supporting lake county, the app name should be changed to something more meaningful. The banner/slogan should be changed. And it should be clearly stated that the purpose is to support biodiversity and help native plants in the local community. We are team Infinite Robotics 96 - these also factored in. We wanted to have terms of use and about US page. Terms of Use and privacy statement should be available to make sure we avoid future law suits or any legal issues as we are giving information about plants and its respective information.
+
+This is how user information to be flow as happy path 
+
+As a user - without login - I can scan a plan to and get information about the plant through Planet@netAPI - free scan allowed per day max 10 after the they need to login.
+
+Once they scan the plant and got the information - we need to refer or cross verify the local database or  community specific or county specific invasive plant list which will be stored and maintained through Admin UI. 
+
+It will notify the user this is invasive plants - Then they should able to see more information about the invasive plants by click more info - we need to display details steps about how to remove the invasive plants safely without any major tools - these information needs to be retrieved from stored local database similar through admin UI along with the county list - all the information available should be shown to them. Along with native plant replacement and how it will help biodiversity. 
+
+We wanted to do additional on the fly LLM search to gather more information about the invasive plants, cons, pros and store in local database for future uses.
+
+We need to have In-App browser to allow user to login EddSMAPS to open their login or register page if applicable or users allowed to report directly through site. But it needs to be opened for user to report the information. As they don’t expose any API for us to report directly. 
+
+Added their email conversation information.
+
+Admin UI needs to support to store county or community list invasive plants list, its impacts, cons, how it spreads, details information about that plan, its origin, how to remove them salefly, what is the best native plant replacements, native plants maintenance, how replacing the invasive plants with native plants help biodiversity.
+
+All these information information should be show to users through the flow. Considering all these - this should spec, implementation plan, build in production enterprise level to get published in App Store, Google Store and deployed as web application to be used. These should be theme as FLL bioglow and built by Infinite Robotics 96 team (66080) for Lake County, IL. In future this should be extended for more counties. 
+
+User login should support Google login, Apple Login and along with regular user email password login. Keep a side path for admin to enter pin to login quickly to demo this sponsor - this many or pin path button is enabled through environment key just demo purpose to sponsors. - Don't miss any information or features or functionalities. Also as building this for school kids for FLL project and no high budget. Let LLM know this should be build with cost optimized way of using the LLM models (it needs to auto necessary models in better budget to finish entire work). 
