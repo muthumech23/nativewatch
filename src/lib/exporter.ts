@@ -16,6 +16,7 @@ const CSV_COLUMNS: (keyof EddmapsReceipt)[] = [
   'county',
   'notes',
   'scanId',
+  'filedAt',
 ];
 
 export function receiptsToJson(receipts: EddmapsReceipt[]): string {

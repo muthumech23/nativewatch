@@ -122,4 +122,6 @@ export interface EddmapsReceipt {
   identificationMode: 'live' | 'demo';
   notes: string;
   scanId: string;
+  /** Set when the person confirms they filed it on EDDMapS. */
+  filedAt?: string;
 }

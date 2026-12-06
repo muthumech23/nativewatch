@@ -164,6 +164,14 @@ export default function App() {
     });
   }
 
+  function handleFiled(id: string) {
+    setReceipts((prev) => {
+      const next = prev.map((r) => (r.id === id ? { ...r, filedAt: new Date().toISOString() } : r));
+      storage.saveReceipts(next);
+      return next;
+    });
+  }
+
   function closeOnboarding() {
     storage.setOnboarded();
     setOnboarding(false);
@@ -309,6 +317,7 @@ export default function App() {
             scan={currentScan}
             onClose={() => setSheetOpen(false)}
             onSubmit={handleReceipt}
+            onFiled={handleFiled}
             onViewLog={() => {
               setSheetOpen(false);
               changeTab('log');

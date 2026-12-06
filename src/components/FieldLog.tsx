@@ -3,7 +3,7 @@ import { adminApi } from '../services/adminApi';
 import type { EddmapsReceipt, ScanRecord } from '../types';
 import { formatCoords } from '../lib/geo';
 import { receiptsToCsv, receiptsToJson, saveTextFile } from '../lib/exporter';
-import { EDDMAPS_URL } from './EddmapsSheet';
+import { EDDMAPS_REPORT_URL, openExternal } from '../lib/eddmaps';
 import { Pager } from './Pager';
 import { chunk } from '../lib/chunk';
 
@@ -146,6 +146,7 @@ export function FieldLog({ receipts, scans, onOpenScan, onClear, onGoScan }: Pro
               {expanded && (
                 <dl className="divide-y divide-dashed divide-hair border-t border-hair px-3 font-mono text-[13px]">
                   {[
+                    ['STATUS', r.filedAt ? `Filed ${new Date(r.filedAt).toLocaleDateString()}` : 'Not filed yet'],
                     ['OBSERVER', r.observer],
                     ['OBSERVED', new Date(r.observedAt).toLocaleString()],
                     ['DENSITY', r.density],
@@ -161,9 +162,9 @@ export function FieldLog({ receipts, scans, onOpenScan, onClear, onGoScan }: Pro
                     </div>
                   ))}
                   <div className="py-1.5">
-                    <a href={EDDMAPS_URL} target="_blank" rel="noopener noreferrer" className="btn-outline w-full text-[13px]">
-                      File on EDDMapS ↗
-                    </a>
+                    <button type="button" onClick={() => void openExternal(EDDMAPS_REPORT_URL)} className="btn-outline w-full text-[13px]">
+                      {r.filedAt ? 'Open EDDMapS ↗' : 'File on EDDMapS ↗'}
+                    </button>
                   </div>
                 </dl>
               )}

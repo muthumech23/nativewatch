@@ -179,10 +179,10 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
           </div>
         ) : canReport ? (
           reported ? (
-            <div className="card border-moss p-3 font-mono text-[13px] text-moss">✓ EDDMAPS REPORT LOGGED FOR THIS SCAN — SEE FIELD LOG</div>
+            <div className="card border-moss p-3 font-mono text-[13px] text-moss">✓ EDDMAPS REPORT PREPARED FOR THIS SCAN — SEE FIELD LOG</div>
           ) : (
             <button type="button" onClick={onReport} className="btn-rust min-h-[56px] w-full text-base">
-              Submit EDDMapS Report →
+              Report to EDDMapS →
             </button>
           )
         ) : (

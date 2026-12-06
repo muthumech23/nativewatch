@@ -14,6 +14,7 @@ import { checkRegistry } from '../data/lakeCountyDatabase';
 import { PRESET_LOCATIONS, formatLat, formatLng, type GpsStatus } from '../lib/geo';
 import { prepareImage } from '../lib/image';
 import { uid } from '../lib/storage';
+import { rememberPhoto } from '../lib/eddmaps';
 
 type CameraState = 'off' | 'starting' | 'live' | 'error';
 
@@ -109,8 +110,10 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
       setPhase('done');
       await new Promise((r) => setTimeout(r, 900));
       if (ctrl.signal.aborted) return;
+      const scanId = uid('SCAN');
+      rememberPhoto(scanId, opts.blob);
       onComplete({
-        id: uid('SCAN'),
+        id: scanId,
         timestamp: new Date().toISOString(),
         source,
         specimenId: opts.specimenId,

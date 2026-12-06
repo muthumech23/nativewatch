@@ -1,18 +1,17 @@
 import { currentCounty, useRegistry } from '../data/lakeCountyDatabase';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { Density, EddmapsReceipt, ScanRecord } from '../types';
 import { formatLat, formatLng } from '../lib/geo';
 import { storage, uid } from '../lib/storage';
 import { BrandMark } from './Brand';
 import { Pager, PageBreak } from './Pager';
+import { copyText, EDDMAPS_APP_URL, EDDMAPS_REPORT_URL, getPhoto, openExternal, reportSummary, savePhoto } from '../lib/eddmaps';
 
 const DENSITIES: { value: Density; hint: string }[] = [
   { value: 'Single Plant', hint: '1 plant' },
   { value: 'Scattered Patch', hint: '2–50, gaps between' },
   { value: 'Dense Monoculture', hint: 'Solid stand' },
 ];
-
-export const EDDMAPS_URL = 'https://www.eddmaps.org/report/';
 
 function toLocalInput(iso: string): string {
   const d = new Date(iso);
@@ -24,10 +23,11 @@ interface Props {
   scan: ScanRecord;
   onClose: () => void;
   onSubmit: (r: EddmapsReceipt) => void;
+  onFiled: (id: string) => void;
   onViewLog: () => void;
 }
 
-export function EddmapsSheet({ scan, onClose, onSubmit, onViewLog }: Props) {
+export function EddmapsSheet({ scan, onClose, onSubmit, onFiled, onViewLog }: Props) {
   const county = currentCounty(useRegistry());
   const species = scan.registry.invasive;
   const [observer, setObserver] = useState(() => storage.loadObserver());
@@ -38,6 +38,26 @@ export function EddmapsSheet({ scan, onClose, onSubmit, onViewLog }: Props) {
   const [notes, setNotes] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
   const [receipt, setReceipt] = useState<EddmapsReceipt | null>(null);
+  const [filed, setFiled] = useState(false);
+  const [note, setNote] = useState<'' | 'copied' | 'saved'>('');
+  const reportUrl = county.eddmapsUrl || EDDMAPS_REPORT_URL;
+  const photoUrl = useMemo(() => {
+    const b = getPhoto(scan.id);
+    return b ? URL.createObjectURL(b) : scan.thumbnail ?? '';
+  }, [scan]);
+
+  async function copy() {
+    if (receipt && (await copyText(reportSummary(receipt)))) setNote('copied');
+  }
+  async function savePic() {
+    const r = await savePhoto(scan.id, `nativewatch-${scan.identify.best.scientificName.replace(/\W+/g, '-').toLowerCase()}`);
+    if (r !== 'missing') setNote('saved');
+  }
+  function markFiled() {
+    if (!receipt) return;
+    onFiled(receipt.id);
+    setFiled(true);
+  }
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -87,7 +107,7 @@ export function EddmapsSheet({ scan, onClose, onSubmit, onViewLog }: Props) {
         <div className="flex min-h-[56px] items-center justify-between border-b border-hair bg-white px-4">
           <div>
             <p className="label">EDDMapS // Early Detection</p>
-            <p className="text-[15px] font-semibold text-forest">{receipt ? 'Report Receipt' : 'Invasive Species Report'}</p>
+            <p className="text-[15px] font-semibold text-forest">{receipt ? 'Ready to file' : 'Invasive Species Report'}</p>
           </div>
           <button type="button" onClick={onClose} className="btn-outline min-w-[44px] px-3 font-mono text-[13px]" aria-label="Close">
             ✕
@@ -99,47 +119,72 @@ export function EddmapsSheet({ scan, onClose, onSubmit, onViewLog }: Props) {
             <Pager>
               <div className="card overflow-hidden">
                 <div className="flex items-center justify-between bg-forest px-4 py-3 text-white">
-                  <span className="font-mono text-[13px] font-bold tracking-[0.14em]">✓ REPORT LOGGED</span>
+                  <span className="font-mono text-[13px] font-bold tracking-[0.14em]">✓ REPORT READY</span>
                   <BrandMark size={16} />
                 </div>
                 <dl className="divide-y divide-dashed divide-hair px-4 font-mono text-[12px]">
                   {[
-                    ['RECEIPT', receipt.id],
-                    ['LOGGED', new Date(receipt.submittedAt).toLocaleString()],
+                    ['SPECIES', `${receipt.commonName} · ${receipt.scientificName}`],
                     ['OBSERVED', new Date(receipt.observedAt).toLocaleString()],
-                    ['OBSERVER', receipt.observer],
-                    ['SPECIES', receipt.scientificName],
-                    ['COMMON', receipt.commonName],
                     ['DENSITY', receipt.density.toUpperCase()],
-                    ['CONFIDENCE', `${(receipt.confidence * 100).toFixed(1)}%${receipt.identificationMode === 'demo' ? ' (DEMO)' : ''}`],
                     ['LAT', formatLat(receipt.lat)],
                     ['LONG', formatLng(receipt.lng)],
                     ['COUNTY', receipt.county.toUpperCase()],
+                    ['OBSERVER', receipt.observer],
                   ].map(([k, v]) => (
                     <div key={k} className="flex justify-between gap-4 py-2">
-                      <dt className="text-steel">{k}</dt>
-                      <dd className="break-all text-right text-ink">{v}</dd>
+                      <dt className="shrink-0 text-steel">{k}</dt>
+                      <dd className="break-words text-right text-ink">{v}</dd>
                     </div>
                   ))}
                 </dl>
               </div>
+              <button type="button" className="btn-outline w-full" onClick={copy}>
+                {note === 'copied' ? '✓ Copied' : 'Copy report text'}
+              </button>
+              <p className="text-[14px] text-steel">Paste this into the EDDMapS form so you don’t have to retype it.</p>
+
+              <PageBreak />
+              <div className="card border-l-4 border-l-rust p-3 text-[15px] leading-snug text-ink">
+                <p className="font-mono text-[13px] font-bold tracking-wider text-rust">ADD YOUR OWN PHOTO</p>
+                <p className="mt-1">EDDMapS asks for a photo you took. Save yours to this phone, then attach it in EDDMapS.</p>
+              </div>
+              <div className="flex h-40 items-center justify-center overflow-hidden border border-hair bg-white">
+                {photoUrl ? <img src={photoUrl} alt="Your photo of the plant" className="h-full w-full object-contain" /> : <p className="px-4 text-center text-[14px] text-steel">Photo not available. Use the photo from your camera roll.</p>}
+              </div>
+              <button type="button" className="btn-outline w-full" onClick={savePic} disabled={!photoUrl}>
+                {note === 'saved' ? '✓ Photo saved' : 'Save photo to my phone'}
+              </button>
 
               <PageBreak />
               <div className="card border-l-4 border-l-steel p-3 text-[15px] leading-snug text-ink">
                 <p className="font-mono text-[13px] font-bold tracking-wider text-steel">FINAL STEP — FILE WITH EDDMAPS</p>
-                <p className="mt-1">
-                  This receipt is saved to your Field Log. EDDMapS requires a free account to accept a sighting, so open EDDMapS and
-                  enter these details (or export the log as CSV for bulk upload).
-                </p>
-                <p className="mt-2 break-all font-mono text-[13px] text-steel">{EDDMAPS_URL}</p>
+                <p className="mt-1">EDDMapS needs a free account to accept a sighting. Sign in there, paste your report text, attach your photo and submit.</p>
               </div>
+              <button type="button" onClick={() => void openExternal(reportUrl)} className="btn-rust w-full">
+                Open EDDMapS ↗
+              </button>
+              <button type="button" onClick={() => void openExternal(EDDMAPS_APP_URL)} className="btn-outline w-full">
+                Get the EDDMapS app ↗
+              </button>
 
+              <PageBreak />
+              {filed ? (
+                <div className="card border-moss p-3 font-mono text-[13px] text-moss">✓ MARKED AS FILED. YOUR FIELD LOG SHOWS IT.</div>
+              ) : (
+                <div className="card p-3 text-[15px] text-ink">
+                  <p className="font-semibold">Did you submit it on EDDMapS?</p>
+                  <p className="mt-1 text-steel">We can’t see your EDDMapS account, so tell us. This only updates your Field Log.</p>
+                </div>
+              )}
               <div className="space-y-2">
-                <a href={EDDMAPS_URL} target="_blank" rel="noopener noreferrer" className="btn-rust w-full">
-                  Open EDDMapS Report Form ↗
-                </a>
-                <button type="button" onClick={onViewLog} className="btn-primary w-full">
-                  View Field Log
+                {!filed && (
+                  <button type="button" onClick={markFiled} className="btn-primary w-full">
+                    Yes, I submitted it
+                  </button>
+                )}
+                <button type="button" onClick={onViewLog} className="btn-outline w-full">
+                  {filed ? 'View Field Log' : 'Not yet, finish later'}
                 </button>
                 <button type="button" onClick={onClose} className="btn-outline w-full">
                   Back to Scan Result
@@ -226,7 +271,7 @@ export function EddmapsSheet({ scan, onClose, onSubmit, onViewLog }: Props) {
               )}
 
               <button type="submit" className="btn-rust min-h-[56px] w-full text-base">
-                Submit & Generate Receipt
+                Prepare My Report
               </button>
               </Pager>
             </form>
