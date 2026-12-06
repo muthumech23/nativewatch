@@ -74,7 +74,11 @@ export const templates = {
   /** Someone asked for a new account with an email that already has one. Sent instead of revealing that fact on the web. */
   accountExists: (name) => ({
     subject: `${NAME} — you already have an account`,
-    text: `Hi ${name},\n\nSomeone tried to create a ${NAME} account with this email address, but one already exists. Sign in instead. If you have forgotten your password, ask the project owner for help.\n${SIGNATURE}`,
+    text: `Hi ${name},\n\nSomeone tried to create a ${NAME} account with this email address, but one already exists. Sign in instead. If you have forgotten your password, use “Forgot password?” on the sign-in page.\n${SIGNATURE}`,
+  }),
+  passwordReset: (name, link, hours) => ({
+    subject: `${NAME} — reset your password`,
+    text: `Hi ${name},\n\nUse this link to choose a new password (valid for ${hours} hours):\n\n${link}\n\nIf you did not ask for this, you can ignore this email. Your password stays the same until you use the link.\n${SIGNATURE}`,
   }),
   ownerSetup: (link, hours) => ({
     subject: `${NAME} — set up your owner account`,

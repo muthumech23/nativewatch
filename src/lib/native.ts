@@ -26,9 +26,23 @@ export function setSessionToken(token: string | null): void {
   else void Preferences.remove({ key: TOKEN_KEY });
 }
 
+/** A random id for this install, used only to count free guest scans per day. Not tied to a person. */
+export function deviceId(): string {
+  try {
+    let id = localStorage.getItem('nw.device');
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem('nw.device', id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
 /** Headers and cookie mode every API call needs, for web and native alike. */
 export function apiInit(): { headers: Record<string, string>; credentials: RequestCredentials } {
-  const headers: Record<string, string> = { 'x-ir96': '1' };
+  const headers: Record<string, string> = { 'x-ir96': '1', 'x-device-id': deviceId() };
   if (isNative()) {
     headers['x-client'] = 'native';
     if (sessionToken) headers.authorization = `Bearer ${sessionToken}`;

@@ -3,8 +3,11 @@
 import express from 'express';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { config } from './config.js';
 import { audit, db, newId, now } from './db.js';
+import { appUsage, checkScan, guestRemaining, limits, purgeOldCounters } from './quota.js';
 import { emailConfigured, sendMail, templates } from './mailer.js';
 import {
   listSpecies,
@@ -28,9 +31,44 @@ import {
   verifyPassword,
 } from './security.js';
 
-const PLANTNET_ENDPOINT = 'https://my-api.plantnet.org/v2/identify/all';
+const PLANTNET_ENDPOINT = (!config.production && process.env.PLANTNET_TEST_ENDPOINT) || 'https://my-api.plantnet.org/v2/identify/all';
 const app = express();
 app.disable('x-powered-by');
+
+// ---- Security headers ------------------------------------------------------
+// The front end is one HTML file with inline script and style, so the policy allows exactly those by hash.
+function inlineHashes(tag) {
+  try {
+    const html = readFileSync(path.join(config.distDir, 'index.html'), 'utf8');
+    const re = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, 'g');
+    return [...html.matchAll(re)].filter((m) => m[1].trim()).map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+  } catch {
+    return [];
+  }
+}
+const scriptHashes = inlineHashes('script');
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' ${scriptHashes.join(' ')}`.trim(),
+  "style-src 'self' 'unsafe-inline'", // React sets inline style attributes
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "media-src 'self' blob:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+app.use((_req, res, next) => {
+  res.setHeader('Content-Security-Policy', csp);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=()');
+  if (config.production || config.appUrl.startsWith('https://')) res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+  next();
+});
 app.set('trust proxy', 1);
 
 // ---------------------------------------------------------------------------
@@ -137,7 +175,7 @@ app.use('/api', (req, res, next) => {
   if (origin && config.corsOrigins.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization, x-ir96, x-client');
+    res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization, x-ir96, x-client, x-device-id');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.setHeader('Access-Control-Max-Age', '600');
   }
@@ -176,17 +214,18 @@ const json = express.json({ limit: '32kb' });
 const signupLimit = rateLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
 const loginLimit = rateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 const identifyLimit = rateLimiter({ windowMs: 60 * 1000, max: 20 });
-// Guests share the Pl@ntNet quota with everyone, so they get a smaller hourly allowance per network.
-const guestIdentifyLimit = rateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
 
 // ---------------------------------------------------------------------------
 // Public endpoints
 // ---------------------------------------------------------------------------
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'nativewatch' }));
 
-app.get('/api/config', (_req, res) => {
+app.get('/api/config', (req, res) => {
   const managed = db.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE provider = 'plantnet' AND active = 1").get().n > 0;
-  res.json({ plantnet: { active: managed || Boolean(config.envPlantnetKey), source: managed ? 'admin' : config.envPlantnetKey ? 'env' : 'none' } });
+  res.json({
+    plantnet: { active: managed || Boolean(config.envPlantnetKey), source: managed ? 'admin' : config.envPlantnetKey ? 'env' : 'none' },
+    guest: { perDay: limits.guestPerDay, remaining: guestRemaining(clean(req.get('x-device-id'), 64), req.ip) },
+  });
 });
 
 // The invasive list the app checks scans against. Public: anyone can read it.
@@ -231,13 +270,13 @@ function saveScan(user, plantnet, q) {
 // Pl@ntNet proxy: the key never leaves the server. Signed-in people's scans are saved to their account.
 app.post('/api/identify', express.raw({ type: 'image/*', limit: '8mb' }), async (req, res) => {
   if (!identifyLimit(req.ip)) return res.status(429).json({ error: 'Too many scans — wait a minute.' });
-  if (!req.user && !guestIdentifyLimit(req.ip)) {
-    return res.status(429).json({ error: 'Guest scan limit reached for this hour. Sign in to keep scanning.' });
-  }
   const key = activePlantnetKey();
   if (!key) return res.status(503).json({ error: 'No Pl@ntNet key is configured.' });
   if (!req.body?.length) return res.status(400).json({ error: 'Send the photo as an image/* request body.' });
+  const quota = checkScan({ user: req.user, deviceId: clean(req.get('x-device-id'), 64), ip: req.ip });
+  if (!quota.ok) return res.status(quota.status).json({ error: quota.error });
   try {
+    quota.commit();
     const form = new FormData();
     form.append('images', new Blob([req.body], { type: req.get('content-type') || 'image/jpeg' }), 'capture.jpg');
     form.append('organs', 'auto');
@@ -333,6 +372,20 @@ app.post('/api/auth/signup', json, async (req, res) => {
   res.status(202).json({ ok: true });
 });
 
+// Forgot password: emails a link that sets a new password. Always answers the same, so it cannot reveal who has an account.
+const forgotLimit = rateLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
+app.post('/api/auth/forgot', json, async (req, res) => {
+  if (!forgotLimit(req.ip)) return res.status(429).json({ error: 'Too many requests. Try again later.' });
+  const email = clean(req.body?.email, 254).toLowerCase();
+  const user = isEmail(email) ? getUserByEmail(email) : null;
+  if (user && user.status !== 'disabled') {
+    const link = createSetupToken(user.id);
+    audit(user, 'auth.reset_requested');
+    await sendMail({ to: email, ...templates.passwordReset(user.name, link, config.inviteHours) });
+  }
+  res.status(202).json({ ok: true });
+});
+
 app.get('/api/auth/invite', (req, res) => {
   const t = db.prepare("SELECT * FROM tokens WHERE token_hash = ? AND purpose = 'setup'").get(hashToken(req.query.token || ''));
   if (!t || t.used_at || t.expires_at < now()) return res.status(404).json({ error: 'This link is invalid or has expired.' });
@@ -348,6 +401,7 @@ app.post('/api/auth/setup', json, async (req, res) => {
   const hash = await hashPassword(req.body.password);
   db.prepare("UPDATE users SET password_hash = ?, status = 'active' WHERE id = ?").run(hash, t.user_id);
   db.prepare('UPDATE tokens SET used_at = ? WHERE token_hash = ?').run(now(), t.token_hash);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(t.user_id); // a reset signs out every old session
   const user = getUserById(t.user_id);
   const token = createSession(res, user);
   audit(user, 'auth.password_set');
@@ -361,6 +415,9 @@ app.post('/api/auth/password', json, requireUser, async (req, res) => {
   const problem = validatePassword(req.body?.next);
   if (problem) return res.status(400).json({ error: problem });
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(req.body.next), req.user.id);
+  // Sign out every other device; keep the one making this change.
+  const keep = requestToken(req);
+  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(req.user.id, keep ? hashToken(keep) : '');
   audit(req.user, 'auth.password_changed');
   res.json({ ok: true });
 });
@@ -369,6 +426,16 @@ app.post('/api/auth/password', json, requireUser, async (req, res) => {
 // Admins (env-listed) and owner: API keys, activity
 // ---------------------------------------------------------------------------
 const KEY_PROVIDERS = new Set(['plantnet']);
+
+app.post('/api/admin/users/:id/reset', requireOwner, async (req, res) => {
+  const u = getUserById(req.params.id);
+  if (!u || u.status === 'disabled') return res.status(404).json({ error: 'User not found.' });
+  await sendMail({ to: u.email, ...templates.passwordReset(u.name, createSetupToken(u.id), config.inviteHours) });
+  audit(req.user, 'auth.reset_sent', u.email);
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/usage', requireAdmin, (_req, res) => res.json(appUsage()));
 
 app.get('/api/admin/keys', requireAdmin, (_req, res) => {
   const rows = db
@@ -585,6 +652,8 @@ async function bootstrapOwner() {
   }
 }
 
+purgeOldCounters();
+setInterval(purgeOldCounters, 6 * 36e5).unref();
 await bootstrapOwner();
 console.log(`[admin] Admin access: owner ${config.ownerEmail}${config.adminEmails.size ? `, plus ${[...config.adminEmails].join(', ')}` : ' (ADMIN_EMAILS is empty)'}`);
 app.listen(config.port, () => {

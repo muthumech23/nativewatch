@@ -124,6 +124,9 @@ async function simulateForUpload(image: Blob, reason: string): Promise<IdentifyR
   return { mode: 'demo', reason, best: { ...pick, score }, alternatives: alts };
 }
 
+/** A daily or per-minute scan limit was reached. Shown to the person as-is. */
+export class ScanLimitError extends Error {}
+
 export interface IdentifyOptions {
   image?: Blob;
   specimenId?: string;
@@ -156,14 +159,17 @@ export async function identifyPlant({ image, specimenId, location, signal }: Ide
         const res = await identifyViaServer(image, where, signal);
         if (res.status === 429) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(body.error || 'Too many scans — wait a minute.');
+          throw new ScanLimitError(body.error || 'Too many scans — wait a minute.');
         }
         if (res.status !== 503) return await parseResponse(res, 'live');
       } catch (err) {
-        if (signal?.aborted) throw err;
-        const msg = err instanceof Error ? err.message : 'request failed';
-        if (msg.startsWith('Pl@ntNet found no plant') || msg.includes('scan limit') || msg.startsWith('Too many scans')) throw err;
-        return simulateForUpload(image, `NativeWatch server could not reach Pl@ntNet (${msg}) — offline demo result`);
+        if (signal?.aborted || err instanceof ScanLimitError) throw err;
+        // Only fall back to a demo result when the server itself can't be reached. A Pl@ntNet or server error is shown
+        // to the person (and admins) instead of being hidden behind a fake result.
+        if (err instanceof TypeError) {
+          return simulateForUpload(image, 'Could not reach the NativeWatch server — offline demo result');
+        }
+        throw err;
       }
     }
   }

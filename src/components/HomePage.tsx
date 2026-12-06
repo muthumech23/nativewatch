@@ -25,7 +25,7 @@ function Heading({ children }: { children: string }) {
 }
 
 const OPEN_TO_ALL = ['Scan and identify any plant', 'Check it against the Lake County invasive list', 'Native replacement ideas', 'Plant guide and invasive list'];
-const MEMBERS = ['Scans saved to your account', 'Personal Field Log and exports', 'EDDMapS report sheet for invasives', 'Unlimited scanning (guests: 10 an hour)'];
+const MEMBERS = ['Scans saved to your account', 'Personal Field Log and exports', 'EDDMapS report sheet for invasives', 'More scans a day (guests get 10 free a day)'];
 
 export function HomePage({ onNavigate, user, online, onSignIn }: Props) {
   const { invasives } = useRegistry();

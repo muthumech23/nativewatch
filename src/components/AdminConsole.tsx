@@ -78,6 +78,7 @@ export function AdminConsole({
 
 function KeysPanel() {
   const { data, error, reload } = useLoad(adminApi.keys);
+  const usage = useLoad(adminApi.usage).data;
   const [label, setLabel] = useState('');
   const [value, setValue] = useState('');
   const [reveal, setReveal] = useState(false);
@@ -130,6 +131,12 @@ function KeysPanel() {
               <p className="mt-0.5 text-[15px] text-ink">Server environment key (PLANTNET_API_KEY)</p>
             ) : (
               <p className="mt-0.5 text-[15px] text-rust">No active key — scans run in offline demo mode.</p>
+            )}
+            {usage && (
+              <p className={`mt-1 font-mono text-[13px] ${usage.total >= usage.appPerDay * 0.8 ? 'text-rust' : 'text-steel'}`}>
+                TODAY {usage.total}/{usage.appPerDay} · GUESTS {usage.guest}/{usage.guestShare}
+                {usage.total >= usage.appPerDay * 0.8 ? ' · NEARING LIMIT' : ''}
+              </p>
             )}
           </div>
 

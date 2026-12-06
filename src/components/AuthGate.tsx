@@ -153,6 +153,7 @@ function SignIn({ onDone, onCreate, onBack }: { onDone: (u: AdminUser) => void; 
       <button type="submit" className="btn-primary w-full" disabled={busy || !email || !password}>
         {busy ? 'Signing in…' : 'Sign In'}
       </button>
+      <ForgotPassword email={email} />
       <p className="text-center text-[13px] text-steel">
         No account yet?{' '}
         <button type="button" onClick={onCreate} className="min-h-[44px] font-medium text-forest underline underline-offset-2">
@@ -297,5 +298,28 @@ function BackLink({ onBack }: { onBack: () => void }) {
     <button type="button" onClick={onBack} className="mt-auto min-h-[44px] font-mono text-[13px] tracking-wider text-steel underline underline-offset-2">
       ← BACK
     </button>
+  );
+}
+
+function ForgotPassword({ email }: { email: string }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'sent' | 'error'>('idle');
+  async function send() {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setState('error');
+    setState('busy');
+    try {
+      await adminApi.forgotPassword(email.trim());
+      setState('sent');
+    } catch {
+      setState('error');
+    }
+  }
+  if (state === 'sent') return <p className="text-center text-[14px] text-moss">If that email has an account, a reset link is on its way.</p>;
+  return (
+    <p className="text-center text-[13px] text-steel">
+      <button type="button" onClick={send} disabled={state === 'busy'} className="min-h-[44px] font-medium text-forest underline underline-offset-2">
+        {state === 'busy' ? 'Sending…' : 'Forgot password?'}
+      </button>
+      {state === 'error' && <span className="block text-rust">Enter your email above first.</span>}
+    </p>
   );
 }

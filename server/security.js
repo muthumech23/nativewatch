@@ -48,6 +48,11 @@ export function decryptSecret({ ciphertext, iv, tag }) {
 // ---- Simple fixed-window rate limiter -----------------------------------------
 export function rateLimiter({ windowMs, max }) {
   const hits = new Map();
+  // Forget finished windows so the map cannot grow forever.
+  setInterval(() => {
+    const t = Date.now();
+    for (const [k, e] of hits) if (t - e.start > windowMs) hits.delete(k);
+  }, Math.max(windowMs, 60_000)).unref();
   return (key) => {
     const t = Date.now();
     const entry = hits.get(key);

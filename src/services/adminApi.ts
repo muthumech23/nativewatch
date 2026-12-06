@@ -89,6 +89,15 @@ export interface SavedScan {
   observer?: string;
 }
 
+export interface AppUsage {
+  day: string;
+  guest: number;
+  member: number;
+  total: number;
+  appPerDay: number;
+  guestShare: number;
+}
+
 /** True for owner and admin: the roles that may open the Admin console. */
 export const isAdmin = (u: AdminUser | null | undefined) => u?.role === 'owner' || u?.role === 'admin';
 
@@ -146,7 +155,10 @@ export function serverAvailable(): Promise<boolean> {
 }
 
 export const adminApi = {
-  config: () => request<{ plantnet: { active: boolean; source: 'admin' | 'env' | 'none' } }>('GET', '/api/config'),
+  config: () =>
+    request<{ plantnet: { active: boolean; source: 'admin' | 'env' | 'none' }; guest: { perDay: number; remaining: number } }>('GET', '/api/config'),
+  usage: () => request<AppUsage>('GET', '/api/admin/usage'),
+  forgotPassword: (email: string) => request<{ ok: true }>('POST', '/api/auth/forgot', { email }),
   me: () => request<{ user: AdminUser | null }>('GET', '/api/auth/me'),
   login: (email: string, password: string) => request<{ user: AdminUser }>('POST', '/api/auth/login', { email, password }),
   logout: () => request<{ ok: true }>('POST', '/api/auth/logout'),
