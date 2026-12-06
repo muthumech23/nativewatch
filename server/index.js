@@ -346,7 +346,8 @@ app.get('/api/auth/me', async (req, res) => {
   if (!req.user) return res.json({ user: null });
   await db.prepare('UPDATE profiles SET last_login_at = ? WHERE id = ?').run(now(), req.user.id);
   const accepted = await db.prepare('SELECT 1 AS ok FROM legal_acceptance WHERE user_id = ? LIMIT 1').get(req.user.id);
-  res.json({ user: publicUser(req.user), needsTerms: !accepted });
+  const isDemo = config.demoPinEnabled && req.user.email === config.demoEmail; // sponsor demos skip the sign-up consent
+  res.json({ user: publicUser(req.user), needsTerms: !accepted && !isDemo });
 });
 
 // The person ticked the Terms of Use and Privacy Policy box; keep which version and when.

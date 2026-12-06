@@ -22,7 +22,7 @@ export function mintToken(supabaseUrl, { email, id = stableId(email), name, sess
 }
 
 /** A throwaway local Postgres, so tests need no Supabase project. */
-async function startPostgres() {
+export async function startPostgres() {
   const dir = mkdtempSync(path.join(tmpdir(), 'nw-pg-'));
   const port = 30000 + Math.floor(Math.random() * 20000);
   const init = spawnSync('initdb', ['-D', dir, '-U', 'nw', '--auth=trust', '-E', 'UTF8'], { encoding: 'utf8', env: PG_ENV });
@@ -40,7 +40,7 @@ async function startPostgres() {
 }
 
 /** A tiny fake of the parts of Supabase Auth the server calls (admin users, password sign-in, recover). */
-async function startFakeAuth() {
+export async function startFakeAuth(port = 0) {
   const users = new Map();
   const calls = [];
   const srv = createServer((req, res) => {
@@ -51,10 +51,30 @@ async function startFakeAuth() {
       const url = new URL(req.url, 'http://x');
       calls.push(`${req.method} ${url.pathname}`);
       res.setHeader('content-type', 'application/json');
+      res.setHeader('access-control-allow-origin', '*');
+      res.setHeader('access-control-allow-headers', '*');
+      res.setHeader('access-control-allow-methods', '*');
       const send = (code, o) => {
         res.statusCode = code;
         res.end(JSON.stringify(o));
       };
+      if (req.method === 'OPTIONS') return send(204, {});
+      if (url.pathname === '/auth/v1/settings') return send(200, { external: { email: true, google: true, apple: false } });
+      if (req.method === 'GET' && url.pathname === '/auth/v1/user') {
+        const tok = (req.headers.authorization || '').replace(/^Bearer /, '');
+        try {
+          const c = JSON.parse(Buffer.from(tok.split('.')[1], 'base64url').toString());
+          return send(200, { id: c.sub, email: c.email, aud: 'authenticated', role: 'authenticated', user_metadata: c.user_metadata ?? {}, app_metadata: {}, created_at: new Date().toISOString() });
+        } catch {
+          return send(401, { error: 'bad token' });
+        }
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/v1/signup') {
+        const u = { id: stableId(body.email), email: body.email, password: body.password };
+        users.set(u.id, u);
+        const { token } = mintToken(fakeUrl.value, { email: u.email, id: u.id, name: body.data?.name });
+        return send(200, { access_token: token, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: u.id, email: u.email, aud: 'authenticated', user_metadata: body.data ?? {} } });
+      }
       if (req.method === 'POST' && url.pathname === '/auth/v1/admin/users') {
         const u = { id: randomUUID(), email: body.email, password: body.password };
         users.set(u.id, u);
@@ -80,7 +100,7 @@ async function startFakeAuth() {
       send(404, { error: 'not found' });
     });
   });
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  await new Promise((r) => srv.listen(port, '127.0.0.1', r));
   const fakeUrl = { value: `http://127.0.0.1:${srv.address().port}` };
   return { url: fakeUrl.value, users, calls, stop: () => srv.close() };
 }

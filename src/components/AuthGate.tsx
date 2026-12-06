@@ -154,7 +154,7 @@ function SocialButtons({ onDone, onNavigate }: { onDone: (u: AdminUser) => void;
             </button>
           </form>
         ) : (
-          <button type="button" className="min-h-[40px] w-full font-mono text-[12px] tracking-wider text-steel underline underline-offset-2" onClick={() => setPinOpen(true)}>
+          <button type="button" className="min-h-[32px] w-full font-mono text-[12px] tracking-wider text-steel underline underline-offset-2" onClick={() => setPinOpen(true)}>
             SPONSOR DEMO ACCESS
           </button>
         ))}
@@ -166,10 +166,9 @@ function SocialButtons({ onDone, onNavigate }: { onDone: (u: AdminUser) => void;
 function Welcome({ online, onSignIn, onCreate, onCancel, onDone, onNavigate }: { online: boolean; onSignIn: () => void; onCreate: () => void; onCancel: () => void; onDone: (u: AdminUser) => void; onNavigate: (t: TabId) => void }) {
   return (
     <>
-      <div className="card p-4">
-        <p className="text-[17px] font-semibold leading-snug text-forest">Join neighbors protecting native plants in {BRAND.region}.</p>
-        <p className="mt-2 text-[15px] leading-snug text-ink">A free account adds:</p>
-        <ul className="mt-1.5 space-y-1 text-[15px] leading-snug text-ink">
+      <div className="card p-3">
+        <p className="text-[16px] font-semibold leading-snug text-forest">Join neighbors protecting native plants in {BRAND.region}.</p>
+        <ul className="mt-1.5 space-y-0.5 text-[14px] leading-snug text-ink">
           {['Every scan saved to your account', 'Your own Field Log and exports', 'EDDMapS reports for invasive plants'].map((t) => (
             <li key={t} className="flex gap-2">
               <span className="text-moss">✓</span>
@@ -177,7 +176,7 @@ function Welcome({ online, onSignIn, onCreate, onCancel, onDone, onNavigate }: {
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-[13px] leading-snug text-steel">Scanning and the plant guide stay free without an account.</p>
+        <p className="mt-1.5 text-[12px] leading-snug text-steel">Scanning and the guide stay free without an account.</p>
       </div>
 
       {!online && (
@@ -194,7 +193,7 @@ function Welcome({ online, onSignIn, onCreate, onCancel, onDone, onNavigate }: {
         <button type="button" className="btn-outline w-full" onClick={onCreate} disabled={!online}>
           Create a Free Account
         </button>
-        <button type="button" className="min-h-[48px] w-full font-mono text-[13px] tracking-wider text-steel underline underline-offset-2" onClick={onCancel}>
+        <button type="button" className="min-h-[40px] w-full font-mono text-[13px] tracking-wider text-steel underline underline-offset-2" onClick={onCancel}>
           NOT NOW
         </button>
       </div>
