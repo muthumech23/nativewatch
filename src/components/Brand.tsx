@@ -1,3 +1,4 @@
+import { isNative } from '../lib/native';
 import { PoweredByPlantNet } from './PoweredByPlantNet';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import type { TabId } from '../types';
@@ -187,7 +188,7 @@ export function SiteMenu({
   };
   const pages: MenuItem[] = [
     ...PUBLIC_PAGES,
-    ...(isAdmin(user) ? [{ id: 'admin' as const, label: 'Admin', note: 'Invasive list, scans, keys and activity' }] : []),
+    ...(isAdmin(user) && !isNative() ? [{ id: 'admin' as const, label: 'Admin', note: 'Invasive list, scans, keys and activity' }] : []),
     ...(user ? [{ id: 'account' as const, label: 'Account', note: user.email }] : []),
   ];
   const itemClass = (active: boolean) =>

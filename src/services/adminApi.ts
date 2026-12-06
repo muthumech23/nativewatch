@@ -4,7 +4,7 @@ import { apiInit, setSessionToken } from '../lib/native';
  * API keys and the activity log live on the server; when it is not reachable (for example in a static preview)
  * the app runs as a guest with the bundled plant list.
  */
-import type { InvasiveEntry, RegistryStatus } from '../types';
+import type { County, InvasiveEntry, NativePlant, RegistryStatus } from '../types';
 
 /** owner and admin come from OWNER_EMAIL / ADMIN_EMAILS in the server's .env; everyone else is a member. */
 export type Role = 'owner' | 'admin' | 'member';
@@ -71,6 +71,27 @@ export interface SpeciesInput {
   disposal: string;
   safety: string;
   replacements: string[];
+  active: boolean;
+  spread: string;
+  pros: string[];
+  cons: string[];
+  biodiversity: string;
+  sources: string[];
+  contentStatus: 'draft' | 'approved';
+}
+
+export interface ManagedNative extends NativePlant {
+  active: boolean;
+}
+
+export interface NativeInput {
+  scientificName: string;
+  commonName: string;
+  form: string;
+  sun: string;
+  soil: string;
+  benefits: string;
+  maintenance: string;
   active: boolean;
 }
 
@@ -177,10 +198,23 @@ export const adminApi = {
   deleteKey: (id: string) => request<{ ok: true }>('DELETE', `/api/admin/keys/${id}`),
   audit: () => request<{ events: AuditEvent[] }>('GET', '/api/admin/audit'),
 
-  registry: () => request<{ revision: string; invasives: InvasiveEntry[] }>('GET', '/api/registry'),
+  registry: (county?: string) =>
+    request<{ county: string; counties: County[]; revision: string; invasives: InvasiveEntry[]; natives: NativePlant[] }>(
+      'GET',
+      `/api/registry${county ? `?county=${encodeURIComponent(county)}` : ''}`,
+    ),
   myScans: () => request<{ total: number; scans: SavedScan[] }>('GET', '/api/scans'),
-  species: () => request<{ revision: string; species: ManagedSpecies[] }>('GET', '/api/admin/species'),
-  addSpecies: (s: SpeciesInput) => request<{ species: ManagedSpecies }>('POST', '/api/admin/species', s),
+  species: (county: string) =>
+    request<{ county: string; counties: County[]; revision: string; species: ManagedSpecies[] }>('GET', `/api/admin/species?county=${encodeURIComponent(county)}`),
+  addSpecies: (county: string, s: SpeciesInput) => request<{ species: ManagedSpecies }>('POST', `/api/admin/species?county=${encodeURIComponent(county)}`, s),
+  natives: () => request<{ natives: ManagedNative[] }>('GET', '/api/admin/natives'),
+  saveNative: (id: string | null, n: NativeInput) =>
+    id ? request<{ native: ManagedNative }>('PUT', `/api/admin/natives/${encodeURIComponent(id)}`, n) : request<{ native: ManagedNative }>('POST', '/api/admin/natives', n),
+  deleteNative: (id: string) => request<{ ok: true }>('DELETE', `/api/admin/natives/${encodeURIComponent(id)}`),
+  counties: () => request<{ counties: County[] }>('GET', '/api/admin/counties'),
+  addCounty: (c: { name: string; state: string; note?: string }) => request<{ counties: County[] }>('POST', '/api/admin/counties', c),
+  updateCounty: (id: string, c: Partial<Pick<County, 'active' | 'listStatus' | 'eddmapsUrl' | 'note'>>) =>
+    request<{ counties: County[] }>('PUT', `/api/admin/counties/${encodeURIComponent(id)}`, c),
   updateSpecies: (id: string, s: SpeciesInput) => request<{ species: ManagedSpecies }>('PUT', `/api/admin/species/${encodeURIComponent(id)}`, s),
   deleteSpecies: (id: string) => request<{ ok: true }>('DELETE', `/api/admin/species/${encodeURIComponent(id)}`),
   communityScans: () =>
@@ -194,10 +228,10 @@ export const adminApi = {
  */
 export async function identifyViaServer(
   image: Blob,
-  where?: { lat: number; lng: number; site: string },
+  where?: { lat: number; lng: number; site: string; county?: string },
   signal?: AbortSignal,
 ): Promise<Response> {
-  const q = where ? `?${new URLSearchParams({ lat: String(where.lat), lng: String(where.lng), site: where.site })}` : '';
+  const q = where ? `?${new URLSearchParams({ lat: String(where.lat), lng: String(where.lng), site: where.site, ...(where.county ? { county: where.county } : {}) })}` : '';
   return fetch(`${BASE}/api/identify${q}`, {
     method: 'POST',
     headers: { ...apiInit().headers, 'content-type': image.type || 'image/jpeg' },

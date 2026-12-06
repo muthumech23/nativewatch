@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import type { NativePlant, ScanRecord } from '../types';
 import { VerificationReceipt } from './VerificationReceipt';
 import { SpecimenPhoto } from './SpecimenPhoto';
-import { Pager } from './Pager';
+import { Pager, usePagerGo } from './Pager';
 import { chunk } from '../lib/chunk';
-import { NATIVE_SUGGESTIONS_FOR_YARDS, REGISTRY_META, TIER_LABEL, getReplacements } from '../data/lakeCountyDatabase';
+import { TIER_LABEL, currentCounty, getReplacements, nativeSuggestions, useRegistry } from '../data/lakeCountyDatabase';
 import { formatLat, formatLng } from '../lib/geo';
 import type { SpecimenId } from '../data/specimens';
 
@@ -79,12 +79,29 @@ function NativeCard({ p }: { p: NativePlant }) {
         <span className="border border-hair bg-alabaster px-1.5 py-0.5 font-mono text-[12px] text-steel">◧ {p.soil}</span>
       </div>
       <p className="mt-2 text-[15px] leading-snug text-ink">{p.benefits}</p>
+      {p.maintenance && (
+        <p className="mt-2 border-t border-hair pt-2 text-[14px] leading-snug text-steel">
+          <strong className="font-mono text-[12px] tracking-wider text-forest">CARE // </strong>
+          {p.maintenance}
+        </p>
+      )}
     </li>
+  );
+}
+
+/** Button on the result screen that jumps to the first "more info" screen. */
+function MoreInfoButton({ target }: { target: number }) {
+  const go = usePagerGo();
+  return (
+    <button type="button" onClick={() => go(target)} className="btn-primary min-h-[52px] w-full text-base">
+      More info: how to remove it safely →
+    </button>
   );
 }
 
 export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport, onNewScan }: Props) {
   const { identify, registry, location } = scan;
+  const county = currentCounty(useRegistry());
   const conf = identify.best.score;
   const invasive = registry.invasive;
   const ts = new Date(scan.timestamp);
@@ -94,10 +111,10 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
 
   const banner =
     registry.status === 'invasive'
-      ? { text: 'INVASIVE — LAKE COUNTY PRIORITY', cls: 'bg-rust' }
+      ? { text: `INVASIVE — ${county.name.toUpperCase()} LIST`, cls: 'bg-rust' }
       : registry.status === 'native'
         ? { text: 'NATIVE SPECIES', cls: 'bg-moss' }
-        : { text: 'NOT ON LAKE COUNTY INVASIVE LIST', cls: 'bg-steel' };
+        : { text: `NOT ON ${county.name.toUpperCase()} INVASIVE LIST`, cls: 'bg-steel' };
 
   // Screen 1: the identification and the EDDMapS call to action.
   const resultPage = (
@@ -144,6 +161,8 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
           {invasive && <p className="mt-2 font-mono text-[13px] font-medium tracking-wider text-rust">{TIER_LABEL[invasive.tier]}</p>}
         </div>
       </div>
+
+      {registry.status === 'invasive' && <MoreInfoButton target={1} />}
 
       {registry.status === 'invasive' &&
         (canReport && !signedIn ? (
@@ -206,7 +225,7 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
             </div>
             <div className="flex justify-between gap-4 py-1.5">
               <dt className="label self-center">Service area</dt>
-              <dd className="text-right">{REGISTRY_META.region}</dd>
+              <dd className="text-right">{county.name}, {county.state}</dd>
             </div>
             <div className="flex justify-between gap-4 py-1.5">
               <dt className="label self-center">Timestamp</dt>
@@ -218,172 +237,241 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
     </div>
   );
 
-  const pages: ReactNode[] = [resultPage, receiptPage, locationPage];
-  const titles = ['Result', 'Receipt', 'Location'];
+  // Everything after the result screen, in the order a person needs it: what it is, why it matters, how to remove it,
+  // what to plant instead, and why that helps biodiversity. Receipt and location come last.
+  const middle: { title: string; node: ReactNode }[] = [];
+  const SCREEN = 'flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8';
+  const bullets = (items: string[], color: string) => (
+    <ul className="space-y-2">
+      {items.map((t) => (
+        <li key={t} className="flex gap-2 text-[15px] leading-snug text-ink">
+          <span className={`mt-2 h-1.5 w-1.5 shrink-0 ${color}`} />
+          {t}
+        </li>
+      ))}
+    </ul>
+  );
+  const again = (
+    <button type="button" onClick={onNewScan} className="btn-outline mt-auto w-full">
+      Scan Another Plant
+    </button>
+  );
 
   if (invasive) {
-    const SCREEN = 'flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8';
     const steps = invasive.eradication;
     const replacements = getReplacements(invasive).slice(0, 3);
+    const cons = invasive.cons ?? [];
+    const pros = invasive.pros ?? [];
 
-    // Screens 4-5: origin and ecological impact, split so each fits.
-    pages.push(
-      <div key="origin-1" className={SCREEN}>
-        <Section n="B" title="Origin & Ecological Impact">
-          <div className="card divide-y divide-hair">
-            <div className="p-3">
-              <p className="label">Native range</p>
-              <p className="mt-0.5 font-medium italic text-ink">{invasive.origin}</p>
-              <p className="mt-1 text-[15px] text-steel">{invasive.introduced}</p>
+    middle.push({
+      title: 'About it',
+      node: (
+        <div className={SCREEN}>
+          <Section n="1" title="What it is">
+            <div className="card divide-y divide-hair">
+              <div className="p-3">
+                <p className="label">Native range</p>
+                <p className="mt-0.5 font-medium italic text-ink">{invasive.origin}</p>
+                <p className="mt-1 text-[15px] text-steel">{invasive.introduced}</p>
+              </div>
+              <div className="p-3">
+                <p className="label">Where it grows in {county.name}</p>
+                <p className="mt-0.5 text-[15px] text-ink">{invasive.habitat}</p>
+              </div>
+              <div className="p-3">
+                <p className="label">How to recognise it</p>
+                <p className="mt-0.5 text-[15px] leading-snug text-ink">{invasive.identification}</p>
+              </div>
             </div>
-            <div className="p-3">
-              <p className="label">Habitat in Lake County</p>
-              <p className="mt-0.5 text-[15px] text-ink">{invasive.habitat}</p>
-            </div>
-            <div className="p-3">
-              <p className="label">Field ID notes</p>
-              <p className="mt-0.5 text-[15px] leading-snug text-ink">{invasive.identification}</p>
-            </div>
+          </Section>
+        </div>
+      ),
+    });
+    if (invasive.spread || pros.length) {
+      middle.push({
+        title: 'How it spreads',
+        node: (
+          <div className={SCREEN}>
+            <Section n="2" title="How it spreads">
+              {invasive.spread && <p className="card p-3 text-[15px] leading-snug text-ink">{invasive.spread}</p>}
+              {pros.length > 0 && (
+                <div className="card mt-2 p-3">
+                  <p className="label">Why people planted it</p>
+                  <div className="mt-1.5">{bullets(pros, 'bg-steel-light')}</div>
+                </div>
+              )}
+            </Section>
           </div>
-        </Section>
-      </div>,
-      <div key="origin-2" className={SCREEN}>
-        <Section n="B" title="Ecological Impact">
-          <div className="card divide-y divide-hair">
-            <div className="p-3">
-              <p className="label">Threat to Northern Illinois ecosystems</p>
-              <ul className="mt-1.5 space-y-2">
-                {invasive.impact.map((t) => (
-                  <li key={t} className="flex gap-2 text-[15px] leading-snug text-ink">
-                    <span className="mt-2 h-1.5 w-1.5 shrink-0 bg-rust" />
-                    {t}
+        ),
+      });
+    }
+    middle.push({
+      title: 'Impact',
+      node: (
+        <div className={SCREEN}>
+          <Section n="3" title="Why it matters">
+            <div className="card p-3">
+              <p className="label">Threat to local ecosystems</p>
+              <div className="mt-1.5">{bullets(invasive.impact, 'bg-rust')}</div>
+            </div>
+          </Section>
+        </div>
+      ),
+    });
+    if (cons.length > 0) {
+      middle.push({
+        title: 'Downsides',
+        node: (
+          <div className={SCREEN}>
+            <Section n="3" title="Other downsides">
+              <div className="card p-3">
+                <p className="label">For people, property and the economy</p>
+                <div className="mt-1.5">{bullets(cons, 'bg-rust')}</div>
+              </div>
+            </Section>
+          </div>
+        ),
+      });
+    }
+    chunk(steps, 2).forEach((group, gi) => {
+      middle.push({
+        title: gi === 0 ? 'Remove it' : `Remove it ${gi + 1}`,
+        node: (
+          <div className={SCREEN}>
+            <Section n="4" title={gi === 0 ? 'How to remove it safely' : 'How to remove it (continued)'}>
+              {gi === 0 && (
+                <div className="card border-l-4 border-l-forest p-3">
+                  <p className="label">Best timing</p>
+                  <p className="mt-0.5 text-[15px] text-ink">{invasive.bestTiming}</p>
+                </div>
+              )}
+              <ol className={`${gi === 0 ? 'mt-2' : ''} space-y-2`}>
+                {group.map((st) => (
+                  <li key={st} className="card flex gap-3 p-3">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center bg-forest font-mono text-[13px] text-white">
+                      {String(steps.indexOf(st) + 1).padStart(2, '0')}
+                    </span>
+                    <span className="text-[15px] leading-snug text-ink">{st}</span>
                   </li>
                 ))}
-              </ul>
-            </div>
+              </ol>
+            </Section>
           </div>
-        </Section>
-      </div>,
-    );
-
-    // Screens 6-7: eradication steps, three per screen, timing on the first.
-    chunk(steps, 2).forEach((group, gi) => {
-      pages.push(
-        <div key={`erad-${gi}`} className={SCREEN}>
-          <Section n="C" title={gi === 0 ? 'Eradication Protocol' : 'Eradication (continued)'}>
-            {gi === 0 && (
-              <div className="card border-l-4 border-l-forest p-3">
-                <p className="label">Best timing</p>
-                <p className="mt-0.5 text-[15px] text-ink">{invasive.bestTiming}</p>
-              </div>
-            )}
-            <ol className={`${gi === 0 ? 'mt-2' : ''} space-y-2`}>
-              {group.map((st) => (
-                <li key={st} className="card flex gap-3 p-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center bg-forest font-mono text-[13px] text-white">
-                    {String(steps.indexOf(st) + 1).padStart(2, '0')}
-                  </span>
-                  <span className="text-[15px] leading-snug text-ink">{st}</span>
-                </li>
-              ))}
-            </ol>
-          </Section>
-        </div>,
-      );
+        ),
+      });
     });
-
-    // Screen 8: disposal rule and safety.
-    pages.push(
-      <div key="disposal" className={SCREEN}>
-        <Section n="C" title="Disposal & Safety">
-          <ol className="space-y-2">
-            <li className="card flex gap-3 border-rust/40 bg-rust-50 p-3">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center bg-rust font-mono text-[13px] text-white">
-                {String(steps.length + 1).padStart(2, '0')}
-              </span>
+    middle.push({
+      title: 'Disposal',
+      node: (
+        <div className={SCREEN}>
+          <Section n="5" title="Disposal & safety">
+            <div className="card flex gap-3 border-rust/40 bg-rust-50 p-3">
               <span className="text-[15px] leading-snug text-ink">
-                <strong className="block font-mono text-[13px] tracking-wider text-rust">LAKE COUNTY DISPOSAL RULE</strong>
+                <strong className="block font-mono text-[13px] tracking-wider text-rust">{county.name.toUpperCase()} DISPOSAL RULE</strong>
                 {invasive.disposal}
               </span>
-            </li>
-          </ol>
-          {invasive.safety && (
-            <p className="mt-2 border border-hair bg-white p-3 text-[15px] leading-snug text-steel">
-              <strong className="font-mono tracking-wider text-ink">SAFETY // </strong>
-              {invasive.safety}
-            </p>
-          )}
-        </Section>
-      </div>,
-    );
-
-    // Screens 9-10: native replacements, two per screen, then the way back to the scanner.
-    chunk(replacements, 2).forEach((group, gi, all) => {
-      pages.push(
-        <div key={`repl-${gi}`} className={SCREEN}>
-          <Section n="D" title={gi === 0 ? 'Native Plant Replacements' : 'Native Plant Replacements (continued)'}>
-            <ul className="space-y-2">
-              {group.map((p) => (
-                <NativeCard key={p.id} p={p} />
-              ))}
-            </ul>
+            </div>
+            {invasive.safety && (
+              <p className="mt-2 border border-hair bg-white p-3 text-[15px] leading-snug text-steel">
+                <strong className="font-mono tracking-wider text-ink">SAFETY // </strong>
+                {invasive.safety}
+              </p>
+            )}
           </Section>
-          {gi === all.length - 1 && (
-            <button type="button" onClick={onNewScan} className="btn-outline mt-auto w-full">
-              Scan Another Plant
-            </button>
-          )}
-        </div>,
-      );
+        </div>
+      ),
     });
-    chunk(steps, 2).forEach((_, gi) => titles.push(gi === 0 ? 'Eradication' : `Eradication ${gi + 1}`));
-    titles.splice(3, 0, 'Origin', 'Impact');
-    titles.push('Disposal');
-    chunk(replacements, 2).forEach((_, gi) => titles.push(gi === 0 ? 'Replace' : 'Replace 2'));
+    chunk(replacements, 1).forEach((group, gi) => {
+      middle.push({
+        title: gi === 0 ? 'Plant instead' : `Plant instead ${gi + 1}`,
+        node: (
+          <div className={SCREEN}>
+            <Section n="6" title={gi === 0 ? 'Native plants to use instead' : 'Native plants (continued)'}>
+              <ul className="space-y-2">
+                {group.map((p) => (
+                  <NativeCard key={p.id} p={p} />
+                ))}
+              </ul>
+            </Section>
+          </div>
+        ),
+      });
+    });
+    middle.push({
+      title: 'Biodiversity',
+      node: (
+        <div className={SCREEN}>
+          <Section n="7" title="How natives help biodiversity">
+            <div className="card border-l-4 border-l-moss p-3 text-[15px] leading-snug text-ink">
+              {invasive.biodiversity ??
+                'Native plants feed the insects, birds and other wildlife that evolved alongside them. Replacing an invasive plant with natives brings that food web back.'}
+            </div>
+            {replacements.length > 0 && (
+              <p className="mt-2 text-[14px] leading-snug text-steel">
+                Good choices for this spot: {replacements.map((r) => r.commonName).join(', ')}.
+              </p>
+            )}
+          </Section>
+          {again}
+        </div>
+      ),
+    });
   } else if (registry.status === 'native' && registry.native) {
-    pages.push(
-      <div key="native-status" className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
-        <Section n="B" title="Native Status">
-          <div className="card border-l-4 border-l-moss p-3 text-[15px] leading-snug text-ink">
-            <p className="font-mono text-[13px] font-bold tracking-wider text-moss">NO REMOVAL NEEDED — KEEP & PROTECT</p>
-            <p className="mt-1">
-              {registry.native.commonName} is native to Illinois and is not on the Lake County invasive list. {registry.native.benefits}
-            </p>
+    middle.push(
+      {
+        title: 'Native',
+        node: (
+          <div className={SCREEN}>
+            <Section n="1" title="Native status">
+              <div className="card border-l-4 border-l-moss p-3 text-[15px] leading-snug text-ink">
+                <p className="font-mono text-[13px] font-bold tracking-wider text-moss">NO REMOVAL NEEDED — KEEP & PROTECT</p>
+                <p className="mt-1">
+                  {registry.native.commonName} is native to Illinois and is not on the {county.name} invasive list. {registry.native.benefits}
+                </p>
+              </div>
+              {registry.native.maintenance && <NativeCard p={registry.native} />}
+            </Section>
           </div>
-        </Section>
-      </div>,
-      <div key="native-companions" className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
-        <Section n="C" title="Good Companions">
-          <ul className="space-y-2">
-            {NATIVE_SUGGESTIONS_FOR_YARDS.filter((p) => p.id !== registry.native?.id)
-              .slice(0, 2)
-              .map((p) => (
-                <NativeCard key={p.id} p={p} />
-              ))}
-          </ul>
-        </Section>
-        <button type="button" onClick={onNewScan} className="btn-outline mt-auto w-full">
-          Scan Another Plant
-        </button>
-      </div>,
+        ),
+      },
+      {
+        title: 'Companions',
+        node: (
+          <div className={SCREEN}>
+            <Section n="2" title="Good companions">
+              <ul className="space-y-2">
+                {nativeSuggestions()
+                  .filter((p) => p.id !== registry.native?.id)
+                  .slice(0, 2)
+                  .map((p) => (
+                    <NativeCard key={p.id} p={p} />
+                  ))}
+              </ul>
+            </Section>
+            {again}
+          </div>
+        ),
+      },
     );
-    titles.push('Native', 'Companions');
   } else {
-    pages.push(
-      <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
-        <Section n="B" title="Registry Result">
-          <div className="card p-3 text-[15px] leading-snug text-ink">
-            This species is not on the Lake County invasive registry used by this app. No report is needed. If you believe it is spreading
-            aggressively, retake the photo or check with the Lake County Forest Preserves.
-          </div>
-        </Section>
-        <button type="button" onClick={onNewScan} className="btn-outline mt-auto w-full">
-          Scan Another Plant
-        </button>
-      </div>,
-    );
-    titles.push('Registry');
+    middle.push({
+      title: 'Not listed',
+      node: (
+        <div className={SCREEN}>
+          <Section n="1" title="List result">
+            <div className="card p-3 text-[15px] leading-snug text-ink">
+              This species is not on the {county.name} invasive list used by this app. No report is needed. If you believe it is spreading
+              aggressively, retake the photo or check with your county forest preserve district.
+            </div>
+          </Section>
+          {again}
+        </div>
+      ),
+    });
   }
+
+  const pages: ReactNode[] = [resultPage, ...middle.map((m) => m.node), receiptPage, locationPage];
+  const titles = ['Result', ...middle.map((m) => m.title), 'Receipt', 'Location'];
 
   return <Pager pages={pages} titles={titles} />;
 }

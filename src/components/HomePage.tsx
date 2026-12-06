@@ -1,4 +1,4 @@
-import { useRegistry } from '../data/lakeCountyDatabase';
+import { currentCounty, setCounty, useRegistry } from '../data/lakeCountyDatabase';
 import { WORKFLOW_STEPS } from './WorkflowGuide';
 import { BrandMark } from './Brand';
 import { Pager } from './Pager';
@@ -24,11 +24,13 @@ function Heading({ children }: { children: string }) {
   );
 }
 
-const OPEN_TO_ALL = ['Scan and identify any plant', 'Check it against the Lake County invasive list', 'Native replacement ideas', 'Plant guide and invasive list'];
+const OPEN_TO_ALL = ['Scan and identify any plant', 'Check it against your county’s invasive list', 'Native replacement ideas', 'Plant guide and invasive list'];
 const MEMBERS = ['Scans saved to your account', 'Personal Field Log and exports', 'EDDMapS report sheet for invasives', 'More scans a day (guests get 10 free a day)'];
 
 export function HomePage({ onNavigate, user, online, onSignIn }: Props) {
-  const { invasives } = useRegistry();
+  const reg = useRegistry();
+  const { invasives } = reg;
+  const cur = currentCounty(reg);
   const tier1Count = invasives.filter((e) => e.tier === 1).length;
 
   // Screen 1: who we are, where we work, and the main action.
@@ -36,7 +38,19 @@ export function HomePage({ onNavigate, user, online, onSignIn }: Props) {
     <div className={SCREEN}>
       <p className="inline-flex items-center gap-2 self-start border border-forest bg-forest-50 px-2 py-1 font-mono text-[12px] font-medium tracking-[0.12em] text-forest">
         <span className="h-2 w-2 animate-blink bg-moss" aria-hidden="true" />
-        NOW SERVING {BRAND.region.toUpperCase()}
+        NOW SERVING
+        <select
+          aria-label="My county"
+          value={cur.id}
+          onChange={(e) => setCounty(e.target.value)}
+          className="min-h-[28px] cursor-pointer border-0 bg-transparent py-0 pl-0 pr-5 font-mono text-[12px] font-bold uppercase tracking-[0.12em] text-forest"
+        >
+          {reg.counties.filter((c) => c.active).map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}, {c.state}
+            </option>
+          ))}
+        </select>
       </p>
       <div className="mt-4 flex items-center gap-2 text-forest">
         <BrandMark size={28} />
@@ -159,7 +173,7 @@ export function HomePage({ onNavigate, user, online, onSignIn }: Props) {
       <Heading>Explore</Heading>
       <div className="grid gap-2 sm:grid-cols-3">
         {[
-          { id: 'guide' as const, title: 'Plant Guide', text: 'The Lake County invasive list, how to identify each one and when to remove it.' },
+          { id: 'guide' as const, title: 'Plant Guide', text: 'Your county’s invasive list, how to identify each one and when to remove it.' },
           { id: 'about' as const, title: 'About Us', text: `Who runs ${BRAND.fullName} and where our data comes from.` },
           { id: 'contact' as const, title: 'Contact Us', text: 'Ask a question, suggest a plant for the list or propose a partnership.' },
         ].map((c) => (
@@ -171,7 +185,7 @@ export function HomePage({ onNavigate, user, online, onSignIn }: Props) {
       </div>
       <p className="mt-auto pt-4 text-[13px] leading-snug text-steel">
         Currently serving {BRAND.region} only. Our invasive list is a community field reference, not a legal list. Confirm herbicide plans
-        with the Lake County Forest Preserves or a licensed applicator.
+        with your county forest preserve district or a licensed applicator.
       </p>
     </div>
   );

@@ -54,7 +54,7 @@ export function FieldLog({ receipts, scans, onOpenScan, onClear, onGoScan }: Pro
   const summary = (
     <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 pb-4 pt-4 sm:pb-8">
       <div>
-        <p className="label">Lake County // Your Records</p>
+        <p className="label">Your Records</p>
         <h1 className="mt-1 text-[22px] font-semibold tracking-tight text-forest">Field Log</h1>
       </div>
 
@@ -102,7 +102,7 @@ export function FieldLog({ receipts, scans, onOpenScan, onClear, onGoScan }: Pro
       {accountTotal !== null && (
         <p className="card border-l-4 border-l-moss p-3 text-[15px] text-ink">
           <strong className="font-mono">{accountTotal}</strong> live scan{accountTotal === 1 ? '' : 's'} saved to your account and checked
-          against the Lake County invasive list.
+          against your county’s invasive list.
         </p>
       )}
 

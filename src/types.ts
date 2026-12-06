@@ -34,10 +34,23 @@ export interface NativePlant {
   id: string;
   scientificName: string;
   commonName: string;
-  form: 'Shrub' | 'Small tree' | 'Perennial' | 'Groundcover' | 'Vine' | 'Grass / sedge';
+  form: string;
   sun: string;
   soil: string;
   benefits: string;
+  /** How to look after it once planted. */
+  maintenance?: string;
+}
+
+export interface County {
+  id: string;
+  name: string;
+  state: string;
+  active: boolean;
+  /** starter = copied from another county and still awaiting that county's review. */
+  listStatus: 'verified' | 'starter';
+  eddmapsUrl: string | null;
+  note: string;
 }
 
 export interface InvasiveEntry {
@@ -56,6 +69,17 @@ export interface InvasiveEntry {
   eradication: string[];
   disposal: string;
   safety?: string;
+  /** How it spreads. */
+  spread?: string;
+  /** Why people planted it / apparent benefits, shown for balance. */
+  pros?: string[];
+  /** Downsides for people, property and the economy. */
+  cons?: string[];
+  /** How replacing it with natives helps biodiversity. */
+  biodiversity?: string;
+  sources?: string[];
+  /** Only approved content is shown to the public. */
+  contentStatus?: 'draft' | 'approved';
   replacements: string[];
 }
 

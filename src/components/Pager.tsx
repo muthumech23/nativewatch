@@ -1,4 +1,8 @@
-import { Children, isValidElement, useState, type ReactNode } from 'react';
+import { Children, createContext, isValidElement, useContext, useState, type ReactNode } from 'react';
+
+const PagerGo = createContext<(page: number) => void>(() => undefined);
+/** Lets content inside a Pager jump to another screen (0-based), e.g. a "More info" button. */
+export const usePagerGo = () => useContext(PagerGo);
 
 interface Props {
   /** Each entry is one screen. Content must fit one phone screen; add more entries rather than scrolling. */
@@ -44,6 +48,7 @@ export function Pager({ pages: pagesProp, children, titles }: Props) {
   const go = (i: number) => setIndex(Math.max(0, Math.min(last, i)));
 
   return (
+    <PagerGo.Provider value={go}>
     <div className="flex min-h-0 flex-1 flex-col sm:block">
       {pages.map((page, i) => (
         <div
@@ -92,5 +97,6 @@ export function Pager({ pages: pagesProp, children, titles }: Props) {
         </nav>
       )}
     </div>
+    </PagerGo.Provider>
   );
 }

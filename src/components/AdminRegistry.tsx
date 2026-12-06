@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Pager } from './Pager';
 import { chunk } from '../lib/chunk';
-import { NATIVE_PLANTS, TIER_LABEL } from '../data/lakeCountyDatabase';
-import { adminApi, type ManagedSpecies, type SavedScan, type SpeciesInput } from '../services/adminApi';
+import { TIER_LABEL, useRegistry } from '../data/lakeCountyDatabase';
+import { adminApi, type ManagedNative, type ManagedSpecies, type NativeInput, type SavedScan, type SpeciesInput } from '../services/adminApi';
+import type { County } from '../types';
 import { Banner, ConfirmButton, SectionHead } from './AdminParts';
 import { SCREEN, errMsg, fmt, useLoad } from '../lib/adminHelpers';
 
@@ -28,6 +29,12 @@ interface Draft {
   eradication: string;
   disposal: string;
   safety: string;
+  spread: string;
+  pros: string;
+  cons: string;
+  biodiversity: string;
+  sources: string;
+  contentStatus: 'draft' | 'approved';
   replacements: string[];
 }
 
@@ -48,6 +55,12 @@ const EMPTY: Draft = {
   eradication: '',
   disposal: '',
   safety: '',
+  spread: '',
+  pros: '',
+  cons: '',
+  biodiversity: '',
+  sources: '',
+  contentStatus: 'approved',
   replacements: [],
 };
 
@@ -68,6 +81,12 @@ const toDraft = (s: ManagedSpecies): Draft => ({
   eradication: (s.eradication ?? []).join('\n'),
   disposal: s.disposal ?? '',
   safety: s.safety ?? '',
+  spread: s.spread ?? '',
+  pros: (s.pros ?? []).join('\n'),
+  cons: (s.cons ?? []).join('\n'),
+  biodiversity: s.biodiversity ?? '',
+  sources: (s.sources ?? []).join('\n'),
+  contentStatus: s.contentStatus ?? 'approved',
   replacements: s.replacements ?? [],
 });
 
@@ -92,6 +111,12 @@ const toInput = (d: Draft): SpeciesInput => ({
   eradication: toLines(d.eradication),
   disposal: d.disposal.trim(),
   safety: d.safety.trim(),
+  spread: d.spread.trim(),
+  pros: toLines(d.pros),
+  cons: toLines(d.cons),
+  biodiversity: d.biodiversity.trim(),
+  sources: toLines(d.sources),
+  contentStatus: d.contentStatus,
   replacements: d.replacements,
   active: d.active,
 });
@@ -99,7 +124,8 @@ const toInput = (d: Draft): SpeciesInput => ({
 const PER_PAGE = 5;
 
 export function SpeciesPanel({ onChanged }: { onChanged: () => void }) {
-  const { data, error, reload } = useLoad(adminApi.species);
+  const [county, setCountyId] = useState('lake-il');
+  const { data, error, reload } = useLoad(() => adminApi.species(county), [county]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [msg, setMsg] = useState<{ text: string; tone: 'error' | 'ok' }>({ text: '', tone: 'ok' });
 
@@ -111,7 +137,7 @@ export function SpeciesPanel({ onChanged }: { onChanged: () => void }) {
   }
 
   if (draft) {
-    return <SpeciesForm draft={draft} onCancel={() => setDraft(null)} onSaved={done} />;
+    return <SpeciesForm draft={draft} county={county} onCancel={() => setDraft(null)} onSaved={done} />;
   }
 
   const species = data?.species ?? [];
@@ -122,8 +148,18 @@ export function SpeciesPanel({ onChanged }: { onChanged: () => void }) {
     <div key="head" className={SCREEN}>
       <Banner text={error} />
       <Banner text={msg.text} tone={msg.tone} />
+      <label className="block">
+        <span className="label">County list</span>
+        <select className="field mt-1 w-full" value={county} onChange={(e) => setCountyId(e.target.value)}>
+          {(data?.counties ?? [{ id: 'lake-il', name: 'Lake County', state: 'IL' }]).map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}, {c.state}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="card border-l-4 border-l-moss p-3">
-        <p className="label">Lake County invasive list</p>
+        <p className="label">{data?.counties.find((c) => c.id === county)?.name ?? 'County'} invasive list</p>
         <p className="mt-0.5 text-[15px] text-ink">
           <strong className="font-mono">{activeCount}</strong> active species{species.length > activeCount ? `, ${species.length - activeCount} paused` : ''}.
           Every scan is checked against the active species.
@@ -178,7 +214,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 const AREA = 'field min-h-[72px] py-2 leading-snug';
 
-function SpeciesForm({ draft: initial, onCancel, onSaved }: { draft: Draft; onCancel: () => void; onSaved: (msg: string) => void }) {
+function SpeciesForm({ draft: initial, county, onCancel, onSaved }: { draft: Draft; county: string; onCancel: () => void; onSaved: (msg: string) => void }) {
   const [d, setD] = useState<Draft>(initial);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -186,7 +222,7 @@ function SpeciesForm({ draft: initial, onCancel, onSaved }: { draft: Draft; onCa
   const text = (k: 'scientificName' | 'commonName' | 'family') => (
     <input className="field" value={d[k]} onChange={(e) => set(k, e.target.value)} maxLength={120} />
   );
-  const area = (k: 'synonyms' | 'habitat' | 'origin' | 'introduced' | 'identification' | 'bestTiming' | 'impact' | 'eradication' | 'disposal' | 'safety', rows = 3) => (
+  const area = (k: 'synonyms' | 'habitat' | 'origin' | 'introduced' | 'identification' | 'bestTiming' | 'impact' | 'eradication' | 'disposal' | 'safety' | 'spread' | 'pros' | 'cons' | 'biodiversity' | 'sources', rows = 3) => (
     <textarea className={AREA} rows={rows} value={d[k]} onChange={(e) => set(k, e.target.value)} />
   );
 
@@ -200,7 +236,7 @@ function SpeciesForm({ draft: initial, onCancel, onSaved }: { draft: Draft; onCa
     try {
       const input = toInput(d);
       if (d.id) await adminApi.updateSpecies(d.id, input);
-      else await adminApi.addSpecies(input);
+      else await adminApi.addSpecies(county, input);
       onSaved(`${input.commonName} ${d.id ? 'updated' : 'added'}.`);
     } catch (e) {
       setError(errMsg(e));
@@ -221,7 +257,7 @@ function SpeciesForm({ draft: initial, onCancel, onSaved }: { draft: Draft; onCa
     }
   }
 
-  const natives = Object.values(NATIVE_PLANTS).sort((a, b) => a.commonName.localeCompare(b.commonName));
+  const natives = Object.values(useRegistry().natives).sort((a, b) => a.commonName.localeCompare(b.commonName));
 
   const pages: ReactNode[] = [
     <div key="basics" className={SCREEN}>
@@ -264,12 +300,17 @@ function SpeciesForm({ draft: initial, onCancel, onSaved }: { draft: Draft; onCa
     <div key="id" className={SCREEN}>
       <Field label="Other scientific names (one per line)">{area('synonyms', 2)}</Field>
       <Field label="How to identify it">{area('identification', 4)}</Field>
-      <Field label="Habitat in Lake County">{area('habitat', 2)}</Field>
+      <Field label="Habitat in this county">{area('habitat', 2)}</Field>
     </div>,
     <div key="origin" className={SCREEN}>
       <Field label="Native range">{area('origin', 2)}</Field>
       <Field label="How it was introduced">{area('introduced', 2)}</Field>
       <Field label="Ecological impact (one point per line)">{area('impact', 4)}</Field>
+    </div>,
+    <div key="spread" className={SCREEN}>
+      <Field label="How it spreads">{area('spread', 3)}</Field>
+      <Field label="Cons: harms to people, property, economy (one per line)">{area('cons', 4)}</Field>
+      <Field label="Pros: why people planted it (one per line, optional)">{area('pros', 3)}</Field>
     </div>,
     <div key="control" className={SCREEN}>
       <Field label="Best time to remove">{area('bestTiming', 2)}</Field>
@@ -298,6 +339,22 @@ function SpeciesForm({ draft: initial, onCancel, onSaved }: { draft: Draft; onCa
         })}
       </div>
       <p className="text-[13px] text-steel">Up to 6. The first three are shown with each scan result.</p>
+      <Field label="How replacing it with natives helps biodiversity">{area('biodiversity', 3)}</Field>
+      <Field label="Sources (one per line)">{area('sources', 2)}</Field>
+      <div className="grid grid-cols-2 border border-hair" role="radiogroup" aria-label="Content status">
+        {(['approved', 'draft'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={d.contentStatus === v}
+            onClick={() => set('contentStatus', v)}
+            className={`min-h-[44px] border-r border-hair text-[15px] last:border-r-0 ${d.contentStatus === v ? 'bg-forest text-white' : 'bg-white text-ink'}`}
+          >
+            {v === 'approved' ? 'Approved (public)' : 'Draft (hidden)'}
+          </button>
+        ))}
+      </div>
       {d.id && (
         <div className="mt-auto flex">
           <ConfirmButton label="Remove species from list" confirmLabel="Remove" onConfirm={remove} />
@@ -322,7 +379,7 @@ function SpeciesForm({ draft: initial, onCancel, onSaved }: { draft: Draft; onCa
           {error}
         </p>
       )}
-      <Pager pages={pages} titles={['Basics', 'Identify', 'Origin', 'Removal', 'Disposal', 'Natives']} />
+      <Pager pages={pages} titles={['Basics', 'Identify', 'Origin', 'Spread & cons', 'Removal', 'Disposal', 'Natives']} />
     </div>
   );
 }
@@ -398,4 +455,210 @@ export function CommunityScansPanel() {
   ));
 
   return <Pager pages={[head, ...pages]} titles={['Summary', ...groups.map((_, i) => `Scans ${i + 1}`)]} />;
+}
+
+// ---------------------------------------------------------------------------
+// Native plants
+// ---------------------------------------------------------------------------
+const EMPTY_NATIVE: NativeInput & { id: string | null } = { id: null, scientificName: '', commonName: '', form: 'Perennial', sun: '', soil: '', benefits: '', maintenance: '', active: true };
+
+export function NativesPanel({ onChanged }: { onChanged: () => void }) {
+  const { data, error, reload } = useLoad(adminApi.natives);
+  const [draft, setDraft] = useState<(NativeInput & { id: string | null }) | null>(null);
+  const [formError, setFormError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    if (!draft) return;
+    setBusy(true);
+    setFormError('');
+    try {
+      const { id, ...input } = draft;
+      await adminApi.saveNative(id, input);
+      setDraft(null);
+      reload();
+      onChanged();
+    } catch (e) {
+      setFormError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    if (!draft?.id) return;
+    setBusy(true);
+    try {
+      await adminApi.deleteNative(draft.id);
+      setDraft(null);
+      reload();
+      onChanged();
+    } catch (e) {
+      setFormError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (draft) {
+    const set = <K extends keyof NativeInput>(k: K, v: NativeInput[K]) => setDraft((p) => (p ? { ...p, [k]: v } : p));
+    return (
+      <Pager
+        titles={['Plant', 'Care']}
+        pages={[
+          <div key="a" className={SCREEN}>
+            <Banner text={formError} />
+            <Field label="Scientific name (Genus species)">
+              <input className="field" value={draft.scientificName} onChange={(e) => set('scientificName', e.target.value)} disabled={!!draft.id} />
+            </Field>
+            <Field label="Common name">
+              <input className="field" value={draft.commonName} onChange={(e) => set('commonName', e.target.value)} />
+            </Field>
+            <Field label="Type (Shrub, Perennial, Vine…)">
+              <input className="field" value={draft.form} onChange={(e) => set('form', e.target.value)} />
+            </Field>
+            <Field label="Sun">
+              <input className="field" value={draft.sun} onChange={(e) => set('sun', e.target.value)} />
+            </Field>
+            <Field label="Soil">
+              <input className="field" value={draft.soil} onChange={(e) => set('soil', e.target.value)} />
+            </Field>
+          </div>,
+          <div key="b" className={SCREEN}>
+            <Field label="Why it is good for wildlife">
+              <textarea className={AREA} rows={4} value={draft.benefits} onChange={(e) => set('benefits', e.target.value)} />
+            </Field>
+            <Field label="How to look after it (maintenance)">
+              <textarea className={AREA} rows={4} value={draft.maintenance} onChange={(e) => set('maintenance', e.target.value)} />
+            </Field>
+            <div className="mt-auto grid gap-2">
+              <button type="button" className="btn-primary w-full" onClick={save} disabled={busy}>
+                {busy ? 'Saving…' : 'Save native plant'}
+              </button>
+              <button type="button" className="btn-outline w-full" onClick={() => setDraft(null)} disabled={busy}>
+                Cancel
+              </button>
+              {draft.id && <ConfirmButton label="Remove plant" confirmLabel="Remove" onConfirm={remove} />}
+            </div>
+          </div>,
+        ]}
+      />
+    );
+  }
+
+  const natives: ManagedNative[] = data?.natives ?? [];
+  const groups = chunk(natives, 6);
+  return (
+    <Pager
+      titles={['Overview', ...groups.map((_, i) => `Plants ${i + 1}`)]}
+      pages={[
+        <div key="h" className={SCREEN}>
+          <Banner text={error} />
+          <div className="card border-l-4 border-l-moss p-3">
+            <p className="label">Native plants</p>
+            <p className="mt-0.5 text-[15px] text-ink">
+              <strong className="font-mono">{natives.length}</strong> native plants. Admins choose from these as replacements for each invasive species, and give care
+              tips shown to users.
+            </p>
+          </div>
+          <button type="button" className="btn-primary w-full" onClick={() => setDraft({ ...EMPTY_NATIVE })}>
+            + Add Native Plant
+          </button>
+        </div>,
+        ...groups.map((g, gi) => (
+          <div key={gi} className={SCREEN}>
+            <ul className="card divide-y divide-hair">
+              {g.map((n) => (
+                <li key={n.id}>
+                  <button
+                    type="button"
+                    className="flex min-h-[56px] w-full items-center gap-3 px-3 py-2 text-left"
+                    onClick={() => setDraft({ id: n.id, scientificName: n.scientificName, commonName: n.commonName, form: n.form, sun: n.sun, soil: n.soil, benefits: n.benefits, maintenance: n.maintenance ?? '', active: n.active })}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-medium text-ink">{n.commonName}</span>
+                      <span className="block truncate font-mono text-[13px] italic text-steel">{n.scientificName}</span>
+                    </span>
+                    <span className="font-mono text-[15px] text-steel">→</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )),
+      ]}
+    />
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Counties
+// ---------------------------------------------------------------------------
+export function CountiesPanel({ onChanged }: { onChanged: () => void }) {
+  const { data, error, reload } = useLoad(adminApi.counties);
+  const [name, setName] = useState('');
+  const [state, setState] = useState('IL');
+  const [msg, setMsg] = useState('');
+
+  async function run(fn: () => Promise<unknown>) {
+    setMsg('');
+    try {
+      await fn();
+      reload();
+      onChanged();
+    } catch (e) {
+      setMsg(errMsg(e));
+    }
+  }
+  const counties: County[] = data?.counties ?? [];
+  return (
+    <div className={SCREEN}>
+      <Banner text={error || msg} />
+      <SectionHead title="Counties served" right={`${counties.length}`} />
+      <ul className="card divide-y divide-hair">
+        {counties.map((c) => (
+          <li key={c.id} className="p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-medium text-ink">
+                {c.name}, {c.state}
+              </p>
+              <span className={`border px-1.5 py-0.5 font-mono text-[11px] ${c.active ? 'border-moss text-moss' : 'border-hair text-steel'}`}>{c.active ? 'ACTIVE' : 'HIDDEN'}</span>
+            </div>
+            <p className="mt-0.5 font-mono text-[12px] text-steel">LIST: {c.listStatus === 'verified' ? 'VERIFIED' : 'STARTER (NEEDS REVIEW)'}</p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button type="button" className="btn-outline min-h-[40px] text-[13px]" onClick={() => run(() => adminApi.updateCounty(c.id, { active: !c.active }))}>
+                {c.active ? 'Hide' : 'Show'}
+              </button>
+              <button
+                type="button"
+                className="btn-outline min-h-[40px] text-[13px]"
+                onClick={() => run(() => adminApi.updateCounty(c.id, { listStatus: c.listStatus === 'verified' ? 'starter' : 'verified' }))}
+              >
+                Mark {c.listStatus === 'verified' ? 'starter' : 'verified'}
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="card mt-auto space-y-2 p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim()) return;
+          void run(async () => {
+            await adminApi.addCounty({ name: name.trim(), state, note: 'New county: add invasive species and review them before marking verified.' });
+            setName('');
+          });
+        }}
+      >
+        <p className="label">Add a county</p>
+        <div className="grid grid-cols-[1fr_72px] gap-2">
+          <input className="field" placeholder="County name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
+          <input className="field" value={state} onChange={(e) => setState(e.target.value.toUpperCase().slice(0, 2))} aria-label="State" />
+        </div>
+        <button type="submit" className="btn-primary w-full">
+          Add county
+        </button>
+      </form>
+    </div>
+  );
 }

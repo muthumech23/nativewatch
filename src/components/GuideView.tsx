@@ -3,7 +3,7 @@ import { adminApi, serverAvailable } from '../services/adminApi';
 import { WorkflowGuide } from './WorkflowGuide';
 import { Pager } from './Pager';
 import { chunk } from '../lib/chunk';
-import { REGISTRY_META, TIER_LABEL, useRegistry } from '../data/lakeCountyDatabase';
+import { REGISTRY_META, TIER_LABEL, currentCounty, useRegistry } from '../data/lakeCountyDatabase';
 import { PLANTNET_ENDPOINT, getKeySource, setApiKey } from '../services/plantnetService';
 
 interface Props {
@@ -35,6 +35,7 @@ export function GuideView({ onStartScanning, onOpenAdmin, isAdmin }: Props) {
   const [showKeyForm, setShowKeyForm] = useState(false);
 
   const registry = useRegistry();
+  const county = currentCounty(registry);
   const sorted = [...registry.invasives].sort((a, b) => a.tier - b.tier || a.commonName.localeCompare(b.commonName));
   const registryGroups = chunk(sorted, REGISTRY_PER_PAGE);
 
@@ -53,7 +54,7 @@ export function GuideView({ onStartScanning, onOpenAdmin, isAdmin }: Props) {
   const registryPages: ReactNode[] = registryGroups.map((group, pageIdx) => (
     <div key={pageIdx} className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-4 sm:pb-8">
       <div className="mb-2 flex items-end justify-between border-b border-ink pb-1.5">
-        <h2 className="text-[15px] font-semibold uppercase tracking-wide text-forest">Lake County Invasive List</h2>
+        <h2 className="text-[15px] font-semibold uppercase tracking-wide text-forest">{county.name} Invasive List</h2>
         <span className="font-mono text-[12px] text-steel">{registry.invasives.length} SPECIES</span>
       </div>
       <p className="mb-2 text-[13px] leading-snug text-steel">
@@ -104,7 +105,7 @@ export function GuideView({ onStartScanning, onOpenAdmin, isAdmin }: Props) {
         <p className="mt-2 text-[13px] leading-snug text-steel">
           Maintained by our community admins, starting from: {REGISTRY_META.compiledFrom.join('; ')}.{' '}
           {registry.source === 'server' ? `Last updated ${registry.revision}.` : 'Offline copy — connect to see the latest list.'} This is a
-          field reference — confirm herbicide plans with the Lake County Forest Preserves or a licensed applicator.
+          field reference — confirm herbicide plans with your county forest preserve district or a licensed applicator.
         </p>
       )}
     </div>
@@ -204,7 +205,7 @@ export function GuideView({ onStartScanning, onOpenAdmin, isAdmin }: Props) {
         <h2 className="text-[15px] font-semibold uppercase tracking-wide text-forest">Admin</h2>
       </div>
       <div className="card p-3 text-[15px] leading-snug text-ink">
-        Admins manage the Lake County invasive list, review community scans, manage the Pl@ntNet API keys and see the activity log.
+        Admins manage the county invasive lists, review community scans, manage the Pl@ntNet API keys and see the activity log.
       </div>
       <div className="mt-3">
         <button type="button" className="btn-primary w-full" onClick={onOpenAdmin}>

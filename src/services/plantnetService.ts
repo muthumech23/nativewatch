@@ -1,3 +1,4 @@
+import { getCountyId } from '../data/lakeCountyDatabase';
 import type { GeoPoint, IdentifyResult, PlantNetMatch } from '../types';
 import { FIELD_SPECIMENS, getSpecimen } from '../data/specimens';
 import { getRegistry } from '../data/lakeCountyDatabase';
@@ -155,7 +156,7 @@ export async function identifyPlant({ image, specimenId, location, signal }: Ide
     const cfg = await adminApi.config().catch(() => null);
     if (cfg?.plantnet.active) {
       try {
-        const where = location ? { lat: location.lat, lng: location.lng, site: location.label } : undefined;
+        const where = location ? { lat: location.lat, lng: location.lng, site: location.label, county: getCountyId() } : undefined;
         const res = await identifyViaServer(image, where, signal);
         if (res.status === 429) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };

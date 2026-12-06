@@ -48,7 +48,7 @@ export function ContactPage() {
         <h1 className="mt-1 text-[22px] font-semibold tracking-tight text-forest">Contact Us</h1>
         <p className="mt-2 text-[15px] leading-relaxed text-steel">
           Send a question, a correction to the registry, or a partnership idea. We reply by email. For an urgent field question about herbicide
-          or removal, please contact the Lake County Forest Preserves or a licensed applicator directly.
+          or removal, please contact your county forest preserve district or a licensed applicator directly.
         </p>
       </div>
 

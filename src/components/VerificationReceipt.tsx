@@ -1,3 +1,4 @@
+import { currentCounty, useRegistry } from '../data/lakeCountyDatabase';
 import type { IdentifyResult, RegistryCheck } from '../types';
 
 export type VerifyPhase = 'plantnet' | 'registry' | 'done' | 'error';
@@ -22,6 +23,7 @@ function StatusDot({ state }: { state: 'pending' | 'running' | 'ok' | 'fail' }) 
 }
 
 export function VerificationReceipt({ phase, identify, registry, error }: Props) {
+  const county = currentCounty(useRegistry());
   const step1: 'running' | 'ok' | 'fail' = phase === 'plantnet' ? 'running' : phase === 'error' && !identify ? 'fail' : 'ok';
   const step2: 'pending' | 'running' | 'ok' | 'fail' =
     phase === 'plantnet' || (phase === 'error' && !identify) ? 'pending' : phase === 'registry' ? 'running' : 'ok';
@@ -63,9 +65,9 @@ export function VerificationReceipt({ phase, identify, registry, error }: Props)
       <div className="flex gap-3 px-4 py-3">
         <StatusDot state={step2} />
         <div className="min-w-0 flex-1">
-          <p className="font-mono text-[13px] font-medium tracking-wider text-forest">02 // LAKE COUNTY REGISTRY CHECK</p>
+          <p className="font-mono text-[13px] font-medium tracking-wider text-forest">02 // {county.name.toUpperCase()} LIST CHECK</p>
           {step2 === 'pending' && <p className="mt-1 font-mono text-[13px] text-steel-light">Awaiting match…</p>}
-          {step2 === 'running' && <p className="mt-1 font-mono text-[13px] text-steel">Cross-referencing Lake County registry…</p>}
+          {step2 === 'running' && <p className="mt-1 font-mono text-[13px] text-steel">Cross-referencing {county.name} list…</p>}
           {step2 === 'ok' && registry && (
             <p
               className={`mt-1.5 inline-block px-2 py-1 font-mono text-[13px] font-bold tracking-wider text-white ${

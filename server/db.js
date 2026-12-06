@@ -133,6 +133,11 @@ function migrateUsersRole() {
 }
 migrateUsersRole();
 
+// Scans remember which county's list they were checked against.
+if (!db.prepare('PRAGMA table_info(scans)').all().some((c) => c.name === 'county_id')) {
+  db.exec("ALTER TABLE scans ADD COLUMN county_id TEXT NOT NULL DEFAULT 'lake-il'");
+}
+
 export const now = () => new Date().toISOString();
 export const newId = () => randomUUID();
 

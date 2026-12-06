@@ -1,3 +1,4 @@
+import { currentCounty, useRegistry } from '../data/lakeCountyDatabase';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Density, EddmapsReceipt, ScanRecord } from '../types';
 import { formatLat, formatLng } from '../lib/geo';
@@ -27,6 +28,7 @@ interface Props {
 }
 
 export function EddmapsSheet({ scan, onClose, onSubmit, onViewLog }: Props) {
+  const county = currentCounty(useRegistry());
   const species = scan.registry.invasive;
   const [observer, setObserver] = useState(() => storage.loadObserver());
   const [observedAt, setObservedAt] = useState(() => toLocalInput(scan.timestamp));
@@ -66,7 +68,7 @@ export function EddmapsSheet({ scan, onClose, onSubmit, onViewLog }: Props) {
       lat: la,
       lng: ln,
       locationLabel: scan.location.label,
-      county: 'Lake County, IL',
+      county: `${county.name}, ${county.state}`,
       scientificName: scan.identify.best.scientificName,
       commonName: species?.commonName ?? scan.identify.best.commonName,
       density,
@@ -152,7 +154,7 @@ export function EddmapsSheet({ scan, onClose, onSubmit, onViewLog }: Props) {
                 <p className="mt-0.5 font-semibold text-ink">{species?.commonName ?? scan.identify.best.commonName}</p>
                 <p className="font-mono text-[15px] italic text-steel">{scan.identify.best.scientificName}</p>
                 <p className="mt-1 font-mono text-[13px] text-steel">
-                  PL@NTNET {(scan.identify.best.score * 100).toFixed(1)}% · LAKE COUNTY CONFIRMED
+                  PL@NTNET {(scan.identify.best.score * 100).toFixed(1)}% · {county.name.toUpperCase()} LIST CONFIRMED
                 </p>
               </div>
 
@@ -178,7 +180,7 @@ export function EddmapsSheet({ scan, onClose, onSubmit, onViewLog }: Props) {
 
               <label className="block">
                 <span className="label">County</span>
-                <input className="field mt-1 bg-alabaster text-steel" value="Lake County, IL" readOnly />
+                <input className="field mt-1 bg-alabaster text-steel" value={`${county.name}, ${county.state}`} readOnly />
               </label>
 
               <fieldset>

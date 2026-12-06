@@ -28,7 +28,7 @@ export const WORKFLOW_STEPS: Step[] = [
     n: '02',
     title: 'Double-Check',
     body: 'The app checks the identification against the Pl@ntNet API and compares the results with an invasive plant list from the local county.',
-    detail: 'Two independent checks: a botanical match from Pl@ntNet with a confidence score, then a cross-reference against the Lake County invasive list our community admins maintain.',
+    detail: 'Two independent checks: a botanical match from Pl@ntNet with a confidence score, then a cross-reference against the county invasive list our community admins maintain.',
     icon: (
       <svg viewBox="0 0 48 48" className="h-10 w-10" {...stroke}>
         <rect x="6" y="8" width="36" height="12" />
@@ -65,8 +65,8 @@ export const WORKFLOW_STEPS: Step[] = [
   {
     n: '05',
     title: 'Help the Community',
-    body: 'Our goal is to make invasive plant identification easier, prevent their spread, and help native plants thrive across Lake County.',
-    detail: 'Every report adds a data point that helps the Lake County Forest Preserves and neighbors target removal where it matters most.',
+    body: 'Our goal is to make invasive plant identification easier, prevent their spread, and help native plants thrive across Lake and Cook County.',
+    detail: 'Every report adds a data point that helps the your county forest preserve district and neighbors target removal where it matters most.',
     icon: (
       <svg viewBox="0 0 48 48" className="h-10 w-10" {...stroke}>
         <circle cx="16" cy="16" r="5" />

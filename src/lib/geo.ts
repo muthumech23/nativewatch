@@ -15,6 +15,9 @@ export const PRESET_LOCATIONS: GeoPoint[] = [
   { lat: 42.1712, lng: -88.0079, source: 'preset', label: 'Buffalo Creek Forest Preserve' },
   { lat: 42.1648, lng: -87.9795, source: 'preset', label: 'Mike Rylko Community Park' },
   { lat: 42.1893, lng: -87.9566, source: 'preset', label: 'Aptakisic Creek corridor' },
+  { lat: 41.8781, lng: -87.6298, source: 'preset', label: 'Chicago, Cook County (the Loop)' },
+  { lat: 42.0089, lng: -87.9928, source: 'preset', label: 'Busse Woods, Cook County (approx.)' },
+  { lat: 41.6650, lng: -87.8650, source: 'preset', label: 'Palos Forest Preserves, Cook County (approx.)' },
 ];
 
 export function formatLat(lat: number): string {

@@ -17,9 +17,10 @@ import { LockedFeature } from './components/LockedFeature';
 import { AccountPage } from './components/AccountPage';
 import { AdminConsole } from './components/AdminConsole';
 import { adminApi, isAdmin, serverAvailable, type AdminUser } from './services/adminApi';
-import { setRegistry } from './data/lakeCountyDatabase';
+import { getCountyId, setRegistry, useRegistry } from './data/lakeCountyDatabase';
 import { DEFAULT_LOCATION, requestGps, type GpsStatus } from './lib/geo';
 import { storage } from './lib/storage';
+import { isNative } from './lib/native';
 
 const TITLES: Record<TabId, string> = {
   home: 'HOME',
@@ -59,12 +60,16 @@ const INITIAL_INVITE: string | null = (() => {
 /** Load the admin-managed invasive list; the bundled copy stays in use if the server can't be reached. */
 async function refreshRegistry() {
   if (!(await serverAvailable())) return;
-  const r = await adminApi.registry().catch(() => null);
-  if (r) setRegistry(r.invasives, r.revision);
+  const r = await adminApi.registry(getCountyId()).catch(() => null);
+  if (r) setRegistry({ invasives: r.invasives, natives: r.natives, counties: r.counties, revision: r.revision });
 }
 
 export default function App() {
   // The app always opens on Home. A setup link opens the sign-in page so the person can set a password.
+  const { countyId } = useRegistry();
+  useEffect(() => {
+    void refreshRegistry(); // load the chosen county's list now and whenever it changes
+  }, [countyId]);
   const [tab, setTab] = useState<TabId>(INITIAL_INVITE ? 'signin' : 'home');
   // Where to go after signing in (the page that asked for it).
   const [afterSignIn, setAfterSignIn] = useState<TabId>('home');
@@ -90,14 +95,13 @@ export default function App() {
       const user = online ? await adminApi.me().then((r) => r.user).catch(() => null) : null;
       if (alive) setSession({ checked: true, online, user });
     })();
-    refreshRegistry();
     return () => {
       alive = false;
     };
   }, []);
 
   const signedIn = !!session.user;
-  const admin = isAdmin(session.user);
+  const admin = isAdmin(session.user) && !isNative(); // admin tools live in the web app only
   // Admin needs an admin account; Sign In makes no sense once signed in.
   const activeTab: TabId = (tab === 'admin' && !admin) || (tab === 'signin' && signedIn) ? 'home' : tab;
   const locked = session.checked && !signedIn && MEMBER_TABS.includes(activeTab);
@@ -253,7 +257,7 @@ export default function App() {
               onSignIn={() => askSignIn('log')}
               onBack={() => changeTab('home')}
               benefits={[
-                'Save every scan to your account, checked against the Lake County invasive list.',
+                'Save every scan to your account, checked against your county’s invasive list.',
                 'Keep a log of your sightings and export it for EDDMapS.',
                 'Report invasive plants you find with high confidence.',
               ]}

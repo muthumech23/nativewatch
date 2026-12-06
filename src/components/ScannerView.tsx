@@ -1,3 +1,5 @@
+import { currentCounty, useRegistry } from '../data/lakeCountyDatabase';
+import { CountyPicker } from './CountyPicker';
 import { PoweredByPlantNet } from './PoweredByPlantNet';
 import { useEffect, useRef, useState } from 'react';
 import type { GeoPoint, IdentifyResult, RegistryCheck, ScanRecord, ScanSource } from '../types';
@@ -32,6 +34,7 @@ interface Frame {
 }
 
 export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate, onSelectLocation, onComplete }: Props) {
+  const county = currentCounty(useRegistry());
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const captureInput = useRef<HTMLInputElement>(null);
@@ -216,7 +219,7 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
       <div className="absolute inset-x-0 bottom-0 bg-ink/75 px-3 py-2 font-mono text-[12px] leading-relaxed tracking-wider text-white">
         <div className="flex justify-between gap-2">
           <span className={location.source === 'gps' ? 'text-[#B8D98A]' : 'text-white/85'}>{gpsLabel}</span>
-          <span className="text-white/70">LAKE CO. IL</span>
+          <span className="text-white/70">{county.name.toUpperCase()}</span>
         </div>
         <div>
           {formatLat(location.lat)} · {formatLng(location.lng)}
@@ -230,7 +233,7 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="label">Lake County, IL // Plant Scanner</p>
+          <p className="label">{county.name}, {county.state} // Plant Scanner</p>
           <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-tight text-forest">Scan any plant</h1>
         </div>
         <PoweredByPlantNet className="shrink-0" />
@@ -328,6 +331,7 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
         <p className="label">Location Spotted</p>
         <h2 className="text-[17px] font-semibold text-forest">Where this scan is recorded</h2>
       </div>
+      <CountyPicker />
       <div className="card">
         <div className="flex items-start justify-between gap-3 p-3">
           <div className="min-w-0">

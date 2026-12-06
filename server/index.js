@@ -10,10 +10,16 @@ import { audit, db, newId, now } from './db.js';
 import { appUsage, checkScan, guestRemaining, limits, purgeOldCounters } from './quota.js';
 import { emailConfigured, sendMail, templates } from './mailer.js';
 import {
+  DEFAULT_COUNTY,
+  listCounties,
+  listNatives,
   listSpecies,
   matchInvasive,
   matchNative,
+  nativeRowToEntry,
+  parseNativeInput,
   parseSpeciesInput,
+  resolveCounty,
   registryRevision,
   rowToEntry,
   slugify,
@@ -203,10 +209,12 @@ app.use('/api', (req, res, next) => {
 const requireUser = (req, res, next) => (req.user ? next() : res.status(401).json({ error: 'Sign in required.' }));
 const requireAdmin = (req, res, next) => {
   if (!req.user) return res.status(401).json({ error: 'Sign in required.' });
+  if (isNativeClient(req)) return res.status(403).json({ error: 'Admin tools are available on the web app only.' });
   return isAdminRole(roleFor(req.user.email)) ? next() : res.status(403).json({ error: 'Admin access required.' });
 };
 const requireOwner = (req, res, next) => {
   if (!req.user) return res.status(401).json({ error: 'Sign in required.' });
+  if (isNativeClient(req)) return res.status(403).json({ error: 'Admin tools are available on the web app only.' });
   return roleFor(req.user.email) === 'owner' ? next() : res.status(403).json({ error: 'Owner access required.' });
 };
 
@@ -229,8 +237,15 @@ app.get('/api/config', (req, res) => {
 });
 
 // The invasive list the app checks scans against. Public: anyone can read it.
-app.get('/api/registry', (_req, res) => {
-  res.json({ revision: registryRevision(), invasives: listSpecies() });
+app.get('/api/registry', (req, res) => {
+  const county = resolveCounty(req.query.county);
+  res.json({
+    county,
+    counties: listCounties(),
+    revision: registryRevision(county),
+    invasives: listSpecies({ county }),
+    natives: listNatives(),
+  });
 });
 
 /** Store a signed-in person's live scan, checked here against the admin-managed list. */
@@ -239,7 +254,8 @@ function saveScan(user, plantnet, q) {
   const top = results[0];
   if (!top?.species?.scientificNameWithoutAuthor) return null;
   const sci = top.species.scientificNameWithoutAuthor;
-  const invasive = matchInvasive(sci);
+  const county = resolveCounty(q.county);
+  const invasive = matchInvasive(sci, county);
   const status = invasive ? 'invasive' : matchNative(sci) ? 'native' : 'unlisted';
   const num = (v, min, max) => {
     const n = Number(v);
@@ -247,8 +263,8 @@ function saveScan(user, plantnet, q) {
   };
   const id = newId();
   db.prepare(
-    `INSERT INTO scans (id, user_id, created_at, scientific_name, common_name, family, score, registry_status, species_id, lat, lng, location_label, alternatives)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO scans (id, user_id, created_at, scientific_name, common_name, family, score, registry_status, species_id, lat, lng, location_label, alternatives, county_id)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     id,
     user.id,
@@ -263,6 +279,7 @@ function saveScan(user, plantnet, q) {
     num(q.lng, -180, 180),
     clean(q.site, 120) || null,
     JSON.stringify(results.slice(1, 4).map((r) => ({ name: r.species?.scientificNameWithoutAuthor, score: r.score }))),
+    county,
   );
   return { scanId: id, registryStatus: status, speciesId: invasive?.id ?? null };
 }
@@ -537,15 +554,73 @@ app.get('/api/scans', requireUser, (req, res) => {
 // ---------------------------------------------------------------------------
 // Admins: the invasive plant list and community scans
 // ---------------------------------------------------------------------------
-app.get('/api/admin/species', requireAdmin, (_req, res) => {
-  res.json({ revision: registryRevision(), species: listSpecies({ includeInactive: true }) });
+app.get('/api/admin/species', requireAdmin, (req, res) => {
+  const county = resolveCounty(req.query.county);
+  res.json({ county, counties: listCounties({ includeInactive: true }), revision: registryRevision(county), species: listSpecies({ county, includeInactive: true }) });
+});
+
+// ---- Counties ----
+app.get('/api/admin/counties', requireAdmin, (_req, res) => res.json({ counties: listCounties({ includeInactive: true }) }));
+
+app.post('/api/admin/counties', express.json({ limit: '8kb' }), requireAdmin, (req, res) => {
+  const name = clean(req.body?.name, 80).replace(/\s+county$/i, '');
+  const state = clean(req.body?.state, 2).toUpperCase();
+  if (!name || !/^[A-Z]{2}$/.test(state)) return res.status(400).json({ error: 'Enter a county name and a two-letter state.' });
+  const id = `${slugify(name)}-${state.toLowerCase()}`;
+  if (db.prepare('SELECT 1 FROM counties WHERE id = ?').get(id)) return res.status(409).json({ error: `${name} County, ${state} already exists.` });
+  const sort = db.prepare('SELECT COALESCE(MAX(sort), 0) + 1 AS n FROM counties').get().n;
+  db.prepare("INSERT INTO counties (id, name, state, active, list_status, note, sort) VALUES (?,?,?,1,'starter',?,?)").run(id, `${name} County`, state, clean(req.body?.note, 400), sort);
+  audit(req.user, 'county.added', `${name} County, ${state}`);
+  res.status(201).json({ counties: listCounties({ includeInactive: true }) });
+});
+
+app.put('/api/admin/counties/:id', express.json({ limit: '8kb' }), requireAdmin, (req, res) => {
+  const c = db.prepare('SELECT * FROM counties WHERE id = ?').get(req.params.id);
+  if (!c) return res.status(404).json({ error: 'County not found.' });
+  const active = req.body?.active === undefined ? c.active : req.body.active ? 1 : 0;
+  const listStatus = ['verified', 'starter'].includes(req.body?.listStatus) ? req.body.listStatus : c.list_status;
+  const eddmapsUrl = typeof req.body?.eddmapsUrl === 'string' ? (/^https:\/\//.test(req.body.eddmapsUrl.trim()) ? req.body.eddmapsUrl.trim() : null) : c.eddmaps_url;
+  db.prepare('UPDATE counties SET active = ?, list_status = ?, eddmaps_url = ?, note = ? WHERE id = ?').run(active, listStatus, eddmapsUrl, clean(req.body?.note ?? c.note, 400), c.id);
+  audit(req.user, 'county.updated', c.name);
+  res.json({ counties: listCounties({ includeInactive: true }) });
+});
+
+// ---- Native plants ----
+app.get('/api/admin/natives', requireAdmin, (_req, res) => res.json({ natives: listNatives({ includeInactive: true }) }));
+
+function upsertNative(req, res, existing) {
+  const parsed = parseNativeInput(req.body);
+  if (parsed.error) return res.status(400).json({ error: parsed.error });
+  const t = now();
+  const id = existing?.id ?? slugify(parsed.entry.scientificName);
+  if (existing) {
+    db.prepare('UPDATE native_plants SET details = ?, active = ?, updated_at = ?, updated_by = ? WHERE id = ?').run(JSON.stringify(parsed.entry), parsed.active ? 1 : 0, t, req.user.email, id);
+  } else {
+    if (db.prepare('SELECT 1 FROM native_plants WHERE id = ?').get(id)) return res.status(409).json({ error: `${parsed.entry.scientificName} is already on the native list.` });
+    db.prepare('INSERT INTO native_plants (id, details, active, updated_at, updated_by) VALUES (?,?,?,?,?)').run(id, JSON.stringify(parsed.entry), parsed.active ? 1 : 0, t, req.user.email);
+  }
+  audit(req.user, existing ? 'native.updated' : 'native.added', `${parsed.entry.commonName} (${parsed.entry.scientificName})`);
+  return res.status(existing ? 200 : 201).json({ native: nativeRowToEntry(db.prepare('SELECT * FROM native_plants WHERE id = ?').get(id)) });
+}
+app.post('/api/admin/natives', express.json({ limit: '16kb' }), requireAdmin, (req, res) => upsertNative(req, res, null));
+app.put('/api/admin/natives/:id', express.json({ limit: '16kb' }), requireAdmin, (req, res) => {
+  const existing = db.prepare('SELECT * FROM native_plants WHERE id = ?').get(req.params.id);
+  return existing ? upsertNative(req, res, existing) : res.status(404).json({ error: 'Native plant not found.' });
+});
+app.delete('/api/admin/natives/:id', requireAdmin, (req, res) => {
+  const existing = db.prepare('SELECT * FROM native_plants WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Native plant not found.' });
+  db.prepare('DELETE FROM native_plants WHERE id = ?').run(existing.id);
+  audit(req.user, 'native.deleted', JSON.parse(existing.details).commonName);
+  res.json({ ok: true });
 });
 
 function upsertSpecies(req, res, existing) {
   const parsed = parseSpeciesInput(req.body);
   if (parsed.error) return res.status(400).json({ error: parsed.error });
   const { entry, active } = parsed;
-  const clash = db.prepare('SELECT id FROM invasive_species WHERE scientific_name = ? COLLATE NOCASE').get(entry.scientificName);
+  const county = existing?.county_id ?? resolveCounty(req.query.county ?? req.body?.county);
+  const clash = db.prepare('SELECT id FROM invasive_species WHERE county_id = ? AND scientific_name = ? COLLATE NOCASE').get(county, entry.scientificName);
   if (clash && clash.id !== existing?.id) return res.status(409).json({ error: `${entry.scientificName} is already on the list.` });
 
   const t = now();
@@ -557,10 +632,11 @@ function upsertSpecies(req, res, existing) {
     return res.json({ species: rowToEntry(db.prepare('SELECT * FROM invasive_species WHERE id = ?').get(existing.id)) });
   }
   let id = slugify(entry.scientificName) || newId();
+  if (county !== DEFAULT_COUNTY) id = `${county}-${id}`;
   if (db.prepare('SELECT 1 FROM invasive_species WHERE id = ?').get(id)) id = `${id}-${newId().slice(0, 6)}`;
   db.prepare(
-    'INSERT INTO invasive_species (id, scientific_name, common_name, tier, details, active, created_at, updated_at, updated_by) VALUES (?,?,?,?,?,?,?,?,?)',
-  ).run(id, entry.scientificName, entry.commonName, entry.tier, JSON.stringify(entry), active ? 1 : 0, t, t, req.user.email);
+    'INSERT INTO invasive_species (id, county_id, scientific_name, common_name, tier, details, active, created_at, updated_at, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?)',
+  ).run(id, county, entry.scientificName, entry.commonName, entry.tier, JSON.stringify(entry), active ? 1 : 0, t, t, req.user.email);
   audit(req.user, 'species.added', `${entry.commonName} (${entry.scientificName}), tier ${entry.tier}`);
   return res.status(201).json({ species: rowToEntry(db.prepare('SELECT * FROM invasive_species WHERE id = ?').get(id)) });
 }
@@ -578,7 +654,7 @@ app.delete('/api/admin/species/:id', requireAdmin, (req, res) => {
   if (!existing) return res.status(404).json({ error: 'Species not found.' });
   db.prepare('DELETE FROM invasive_species WHERE id = ?').run(existing.id);
   // Keep the timestamp moving so the revision changes even when the newest row was the one deleted.
-  db.prepare('UPDATE invasive_species SET updated_at = ? WHERE id = (SELECT id FROM invasive_species ORDER BY updated_at DESC LIMIT 1)').run(now());
+  db.prepare('UPDATE invasive_species SET updated_at = ? WHERE id = (SELECT id FROM invasive_species WHERE county_id = ? ORDER BY updated_at DESC LIMIT 1)').run(now(), existing.county_id);
   audit(req.user, 'species.deleted', `${existing.common_name} (${existing.scientific_name})`);
   res.json({ ok: true });
 });

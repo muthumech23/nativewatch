@@ -2,11 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Pager } from './Pager';
 import { chunk } from '../lib/chunk';
 import { adminApi, type AdminUser, type AuditEvent, type ManagedKey, type OutboxMessage } from '../services/adminApi';
-import { SpeciesPanel, CommunityScansPanel } from './AdminRegistry';
+import { SpeciesPanel, NativesPanel, CountiesPanel, CommunityScansPanel } from './AdminRegistry';
 import { Banner, ConfirmButton, SectionHead } from './AdminParts';
 import { SCREEN, errMsg, fmt, useLoad } from '../lib/adminHelpers';
 
-type Panel = 'species' | 'scans' | 'keys' | 'activity';
+type Panel = 'species' | 'natives' | 'counties' | 'scans' | 'keys' | 'activity';
 
 
 /** Shown only to owner and admin accounts. Access is set by OWNER_EMAIL and ADMIN_EMAILS in the server's .env. */
@@ -23,6 +23,8 @@ export function AdminConsole({
   const isOwner = user.role === 'owner';
   const panels: { id: Panel; label: string }[] = [
     { id: 'species', label: 'Plants' },
+    { id: 'natives', label: 'Native' },
+    { id: 'counties', label: 'County' },
     { id: 'scans', label: 'Scans' },
     { id: 'keys', label: 'Keys' },
     { id: 'activity', label: 'Log' },
@@ -45,7 +47,7 @@ export function AdminConsole({
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-4 border border-hair bg-white" role="tablist">
+        <div className="mt-3 grid grid-cols-6 border border-hair bg-white" role="tablist">
           {panels.map((p) => (
             <button
               key={p.id}
@@ -53,7 +55,7 @@ export function AdminConsole({
               role="tab"
               aria-selected={panel === p.id}
               onClick={() => setPanel(p.id)}
-              className={`min-h-[44px] border-r border-hair font-mono text-[13px] tracking-wide last:border-r-0 ${
+              className={`min-h-[44px] border-r border-hair font-mono text-[12px] tracking-normal last:border-r-0 ${
                 panel === p.id ? 'bg-forest text-white' : 'text-steel'
               }`}
             >
@@ -64,6 +66,8 @@ export function AdminConsole({
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
         {panel === 'species' && <SpeciesPanel onChanged={onRegistryChanged} />}
+        {panel === 'natives' && <NativesPanel onChanged={onRegistryChanged} />}
+        {panel === 'counties' && <CountiesPanel onChanged={onRegistryChanged} />}
         {panel === 'scans' && <CommunityScansPanel />}
         {panel === 'keys' && <KeysPanel />}
         {panel === 'activity' && <ActivityPanel isOwner={isOwner} />}

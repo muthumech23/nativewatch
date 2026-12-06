@@ -1,0 +1,172 @@
+{
+ "invasives": {
+  "rhamnus-cathartica": {
+   "spread": "Birds eat the berries and drop the seeds far and wide; plants also resprout from cut stumps and root crowns.",
+   "pros": [
+    "Fast-growing hedge that was once planted for privacy and windbreaks."
+   ],
+   "cons": [
+    "Crowds out native shrubs and oak seedlings, leaving bare soil under dense stands.",
+    "Berries have little food value for birds compared with native fruit.",
+    "Hosts soybean aphids that harm crops."
+   ],
+   "biodiversity": "Replacing buckthorn with native shrubs brings back berries, nuts and flowers that local birds and pollinators evolved to use."
+  },
+  "frangula-alnus": {
+   "spread": "Birds spread the berries; plants make seed from a young age and tolerate wet or dry sites.",
+   "pros": [
+    "Dense, fast hedge; some older cultivars were sold as ornamentals."
+   ],
+   "cons": [
+    "Shades out native plants in wetlands and woods.",
+    "Forms thick stands that are hard to remove once established."
+   ],
+   "biodiversity": "Native shrubs such as dogwood and nannyberry feed insects, birds and mammals that glossy buckthorn does not."
+  },
+  "alliaria-petiolata": {
+   "spread": "Each plant makes hundreds of seeds that stay alive in the soil for years; seeds travel on shoes, pets and mowers.",
+   "pros": [
+    "Edible leaves with a garlic taste."
+   ],
+   "cons": [
+    "Releases chemicals that harm soil fungi native wildflowers and tree seedlings rely on.",
+    "Takes over woodland floors, reducing spring wildflowers.",
+    "Native butterflies can lay eggs on it and their young die."
+   ],
+   "biodiversity": "Native woodland wildflowers like wild geranium and wild ginger feed native bees and give caterpillars safe food."
+  },
+  "lythrum-salicaria": {
+   "spread": "One plant can make over a million tiny seeds that float and stick to animals, boats and boots.",
+   "pros": [
+    "Showy purple flowers that attract bees; sold as a garden plant."
+   ],
+   "cons": [
+    "Forms dense stands that choke out cattail and native wetland plants.",
+    "Reduces food and nesting places for waterfowl and amphibians."
+   ],
+   "biodiversity": "Native wet-meadow plants such as swamp milkweed and blue vervain feed monarchs, bees and native wetland animals."
+  },
+  "lonicera-maackii": {
+   "spread": "Birds eat the red berries and spread seed; leaves appear early and stay late, helping it outcompete other plants.",
+   "pros": [
+    "Fast, dense screening shrub that was widely planted."
+   ],
+   "cons": [
+    "Shades out wildflowers and tree seedlings.",
+    "Berries are low in fat, a poor food for migrating birds.",
+    "May harm tadpoles and other nearby life."
+   ],
+   "biodiversity": "Native viburnums and dogwoods give birds higher-quality fruit and support many more native insects."
+  },
+  "phragmites-australis": {
+   "spread": "Spreads by thick underground stems and by pieces that root, as well as by seed; tall dead stalks also fuel fires.",
+   "pros": [
+    "Used for erosion control and screening in the past."
+   ],
+   "cons": [
+    "Forms very tall dense stands that replace marsh plants.",
+    "Reduces habitat for marsh birds, fish and turtles.",
+    "Dry stalks are a fire hazard."
+   ],
+   "biodiversity": "Native grasses and iris restore marsh habitat and food for wetland birds and insects."
+  },
+  "phalaris-arundinacea": {
+   "spread": "Spreads fast by underground stems and seed, especially after flooding or soil disturbance.",
+   "pros": [
+    "Hardy grass sometimes used for erosion control and forage."
+   ],
+   "cons": [
+    "Forms thick mats that crowd out native wetland plants.",
+    "Offers little habitat compared with a varied native meadow."
+   ],
+   "biodiversity": "Native grasses and sedges hold wet soil too and support far more insects and birds."
+  },
+  "celastrus-orbiculatus": {
+   "spread": "Birds spread the berries; vines climb and also sprout from roots and cut stems.",
+   "pros": [
+    "Bright berries are used in fall decorations."
+   ],
+   "cons": [
+    "Strangles and shades trees and shrubs, and its weight can topple them.",
+    "Hybridizes with and threatens native American bittersweet."
+   ],
+   "biodiversity": "Planting the native American bittersweet keeps the fall color and berries without harming trees, and feeds native birds."
+  },
+  "dipsacus-fullonum": {
+   "spread": "Makes thousands of seeds per plant, and the seed heads shed them close to the parent; seeds can wait years in the soil.",
+   "pros": [
+    "Seed heads are used in dried flower arrangements and feed finches."
+   ],
+   "cons": [
+    "Rosettes and tall stems crowd out native prairie plants.",
+    "Spiny stems make removal harder."
+   ],
+   "biodiversity": "Native prairie flowers feed far more pollinators and still give seed heads that finches love."
+  },
+  "reynoutria-japonica": {
+   "spread": "Spreads by thick underground stems; small pieces of stem or root can start a new patch, so moving soil or dumping cuttings spreads it.",
+   "pros": [
+    "Bamboo-like stems make quick privacy screening."
+   ],
+   "cons": [
+    "Forms dense thickets that shade out everything else.",
+    "Roots can damage pavement, walls and stream banks."
+   ],
+   "biodiversity": "Native shrubs and tall wetland flowers give the same screening while feeding pollinators and birds."
+  },
+  "hesperis-matronalis": {
+   "spread": "Makes a lot of seed that spreads along roadsides and into woods and meadows.",
+   "pros": [
+    "Fragrant spring flowers that look like native phlox."
+   ],
+   "cons": [
+    "Moves into natural areas and crowds out native wildflowers.",
+    "Often mistaken for native phlox, so it spreads when shared."
+   ],
+   "biodiversity": "Native wild bergamot and wild geranium give similar colorful blooms that native bees and butterflies actually use."
+  },
+  "pastinaca-sativa": {
+   "spread": "Makes seed in its second year; seeds are carried along roads and by mowing equipment.",
+   "pros": [
+    "Roots are the garden parsnip, and flowers attract some insects."
+   ],
+   "cons": [
+    "Sap can cause painful burns and blisters when skin is exposed to sunlight.",
+    "Crowds out native prairie and roadside plants."
+   ],
+   "biodiversity": "Native yellow flowers like black-eyed Susan feed pollinators without the burn risk."
+  },
+  "euonymus-alatus": {
+   "spread": "Birds eat the red fruit and spread seed into woods and natural areas.",
+   "pros": [
+    "Brilliant red fall color; a common landscape shrub."
+   ],
+   "cons": [
+    "Escapes into woods and shades out native seedlings.",
+    "Offers little food for native insects and birds."
+   ],
+   "biodiversity": "Native shrubs such as nannyberry or gray dogwood give fall color plus real food for wildlife."
+  }
+ },
+ "natives": {
+  "corylus-americana": "Prune out old stems in late winter; water new plants weekly the first year; spreads slowly by suckers.",
+  "cornus-sericea": "Cut a third of the oldest stems to the ground each late winter to keep red stems bright; likes moist soil.",
+  "viburnum-lentago": "Little care once established; prune after flowering only if needed; water during the first dry summers.",
+  "cornus-racemosa": "Tolerates dry or wet soil; prune suckers to keep it in bounds; cut back old stems in late winter.",
+  "physocarpus-opulifolius": "Prune right after flowering; water well the first year; tolerates a range of soils.",
+  "geranium-maculatum": "Keep soil lightly moist; leave leaves in fall as mulch; divide clumps every few years.",
+  "asarum-canadense": "Needs shade and rich moist soil; mulch with leaves; spreads slowly to form a carpet.",
+  "hydrophyllum-virginianum": "Likes shade and moist soil; may go dormant in summer heat, so fill gaps with ferns or sedges.",
+  "iris-virginica": "Wet to moist soil; divide clumps every 3 to 4 years; remove dead leaves in spring.",
+  "asclepias-incarnata": "Tolerates wet soil; slow to emerge in spring, so mark where it grows; leave stems standing over winter.",
+  "verbena-hastata": "Self-seeds freely; deadhead if you want fewer seedlings; cut back in late winter.",
+  "eutrochium-maculatum": "Keep soil moist in the first year; cut back in late winter; tall plants may need space or a pinch in June.",
+  "celastrus-scandens": "Give it a sturdy support; prune in late winter; plant both male and female for berries.",
+  "echinacea-purpurea": "Water during the first summer only; leave seed heads for finches; divide every 4 years if crowded.",
+  "rudbeckia-hirta": "Short-lived but self-seeds; no fertilizer needed; leave some seed heads in fall.",
+  "monarda-fistulosa": "Needs good air flow to avoid mildew; cut back in late winter; divide every 3 to 4 years.",
+  "asclepias-syriaca": "Spreads by roots, so give it room or a mowed edge; leave stems standing over winter for monarch and bee shelter.",
+  "carex-pensylvanica": "Mow or cut back once in late winter; takes foot traffic; water until established.",
+  "spartina-pectinata": "Spreads by rhizomes, so site it where it can roam; cut back in late winter; handle leaf edges with gloves."
+ }
+}

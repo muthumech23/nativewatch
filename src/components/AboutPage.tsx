@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { REGISTRY_META, useRegistry } from '../data/lakeCountyDatabase';
+import { REGISTRY_META, currentCounty, useRegistry } from '../data/lakeCountyDatabase';
 import { BRAND } from '../brand';
 import { Pager } from './Pager';
 import { PoweredByPlantNet } from './PoweredByPlantNet';
@@ -32,7 +32,7 @@ export function AboutPage({ onNavigate }: Props) {
         <ul className="space-y-2">
           {[
             'Help residents identify a plant from a photo, with a confidence score.',
-            `Check the result against our ${registry.invasives.length}-species Lake County invasive list.`,
+            `Check the result against our ${registry.invasives.length}-species ${currentCounty(registry).name} invasive list.`,
             'Prepare EDDMapS sightings with location, species and infestation density.',
             'Suggest native replacements matched to sun, soil and the wildlife they support.',
           ].map((t) => (
@@ -53,7 +53,7 @@ export function AboutPage({ onNavigate }: Props) {
         </p>
         <p className="mt-3 text-[15px] leading-relaxed text-ink">
           {BRAND.fullName} is a {BRAND.org} project to support biodiversity in our local community. Volunteer admins, named by the
-          project owner, keep the Lake County invasive list up to date and look after the plant-identification service. Anyone can scan
+          project owner, keep each county’s invasive list up to date and look after the plant-identification service. Anyone can scan
           for free, and anyone can create an account.
         </p>
       </Block>
