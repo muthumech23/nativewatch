@@ -37,6 +37,13 @@ if (env.DEMO_PIN_ENABLED === 'true' && production) {
   console.warn('[config] !!! DEMO PIN LOGIN IS ENABLED IN PRODUCTION. Turn it off after the sponsor demo (DEMO_PIN_ENABLED=false).');
 }
 
+/** In production a missing Supabase setting would only show up later as confusing sign-in errors, so stop at startup. */
+if (production) {
+  const missing = ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY'].filter((k) => !env[k]);
+  if (missing.length) throw new Error(`Missing required settings in production: ${missing.join(', ')}`);
+  if (!/^https:\/\//.test(env.APP_URL || '')) console.warn('[config] APP_URL should be your public https address.');
+}
+
 export const config = {
   production,
   port: Number(env.PORT || 8787),

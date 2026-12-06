@@ -226,7 +226,18 @@ const identifyLimit = rateLimiter({ windowMs: 60 * 1000, max: 20 });
 // ---------------------------------------------------------------------------
 // Public endpoints
 // ---------------------------------------------------------------------------
-app.get('/api/health', async (_req, res) => res.json({ ok: true, service: 'nativewatch' }));
+app.get('/api/health', async (req, res) => {
+  // ?deep=1 also touches the database. Point the uptime monitor at it: it checks Postgres and keeps a free Supabase project awake.
+  if (req.query.deep) {
+    try {
+      await db.prepare('SELECT 1 AS ok').get();
+    } catch {
+      return res.status(503).json({ ok: false, service: 'nativewatch', database: false });
+    }
+    return res.json({ ok: true, service: 'nativewatch', database: true });
+  }
+  res.json({ ok: true, service: 'nativewatch' });
+});
 
 app.get('/api/config', async (req, res) => {
   const managed = (await db.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE provider = 'plantnet' AND active = 1").get()).n > 0;

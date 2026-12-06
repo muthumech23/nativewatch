@@ -11,13 +11,15 @@ const run = (env) =>
     encoding: 'utf8',
   });
 
+const SUPABASE = { DATABASE_URL: 'postgres://x', SUPABASE_URL: 'https://x.example', SUPABASE_ANON_KEY: 'a', SUPABASE_SERVICE_ROLE_KEY: 's' };
+
 test('production refuses to start without OWNER_EMAIL', () => {
-  const r = run({ NODE_ENV: 'production', KEY_ENCRYPTION_SECRET: 'x'.repeat(32) });
+  const r = run({ NODE_ENV: 'production', KEY_ENCRYPTION_SECRET: 'x'.repeat(32), ...SUPABASE });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /OWNER_EMAIL must be set/);
 });
 
 test('production starts with OWNER_EMAIL and a secret', () => {
-  const r = run({ NODE_ENV: 'production', KEY_ENCRYPTION_SECRET: 'x'.repeat(32), OWNER_EMAIL: 'a@b.example' });
+  const r = run({ NODE_ENV: 'production', KEY_ENCRYPTION_SECRET: 'x'.repeat(32), OWNER_EMAIL: 'a@b.example', ...SUPABASE });
   assert.equal(r.status, 0, r.stderr);
 });

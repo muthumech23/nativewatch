@@ -1,0 +1,50 @@
+# Render Blueprint: one web service runs the API and serves the built web app.
+# Secrets are NOT in this file. Render asks for every `sync: false` value in its dashboard.
+# Steps: docs/DEPLOYMENT.md
+services:
+  - type: web
+    name: nativewatch
+    runtime: node
+    plan: starter            # about $7/month. Free plans sleep, which breaks scans and uptime checks.
+    region: ohio             # closest to Illinois
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 24
+      - key: NODE_ENV
+        value: production
+      - key: KEY_ENCRYPTION_SECRET
+        generateValue: true  # Render creates a random value once. Do not change it later.
+      - key: DEMO_PIN_ENABLED
+        value: "false"
+      - key: APP_URL
+        sync: false          # https://<your-service>.onrender.com or your own domain
+      - key: OWNER_EMAIL
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: DATABASE_URL
+        sync: false          # Supabase transaction pooler string
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: VITE_SUPABASE_URL      # build time: the web app reads these when it is built
+        sync: false
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false
+      - key: PLANTNET_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY      # optional: leave blank to turn AI drafts off
+        sync: false
+      - key: SMTP_HOST              # optional: contact-form email
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
