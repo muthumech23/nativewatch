@@ -1,7 +1,7 @@
 {
   "name": "bioglow-nativewatch",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -23,7 +23,11 @@
     "android:targets": "bash scripts/native.sh android-targets",
     "android:open": "bash scripts/native.sh android-open",
     "android:apk": "bash scripts/native.sh android-apk",
+    "android:keystore": "bash scripts/native.sh android-keystore",
     "android:aab": "bash scripts/native.sh android-aab",
+    "ios:archive": "bash scripts/native.sh ios-archive",
+    "legal:pages": "node --experimental-strip-types scripts/legal-pages.mjs",
+    "prebuild": "npm run legal:pages --silent",
     "assets": "capacitor-assets generate --iconBackgroundColor '#4A6A32' --splashBackgroundColor '#4A6A32'"
   },
   "dependencies": {

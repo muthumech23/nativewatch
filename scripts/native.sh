@@ -11,6 +11,14 @@ STUDIO_JDK="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 if [ -x "$STUDIO_JDK/bin/java" ]; then export JAVA_HOME="$STUDIO_JDK"; fi
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 
+# Store builds need the Supabase project (sign-in) baked in and an https API.
+store_checks() {
+  [ -n "${API_BASE:-}" ] || die "Set API_BASE to your public https server, e.g. API_BASE=https://nativewatch.example.org"
+  case "$API_BASE" in https://*) ;; *) die "API_BASE must start with https:// for a store build." ;; esac
+  [ -n "${VITE_SUPABASE_URL:-}" ] && [ -n "${VITE_SUPABASE_ANON_KEY:-}" ] || die "Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY (Supabase -> Settings -> API) so sign-in works in the app."
+}
+app_version() { node -p "require('./package.json').version"; }
+
 say() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 lan_ip() { ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true; }
@@ -96,18 +104,52 @@ case "$cmd" in
     echo "   Or send the file to the phone and open it (allow 'install unknown apps')."
     ;;
 
+  android-keystore)
+    # One-time: make the key that signs every Play Store upload. BACK UP the file and passwords: losing them blocks updates.
+    ks="android/nativewatch-release.keystore"
+    [ ! -e "$ks" ] || die "$ks already exists. Not overwriting it."
+    command -v keytool >/dev/null || die "keytool not found. Run: npm run native:doctor (needs Android Studio's JDK)."
+    read -r -s -p "Choose a keystore password (12+ characters): " pw; echo
+    [ "${#pw}" -ge 12 ] || die "Password too short."
+    keytool -genkeypair -v -keystore "$ks" -alias nativewatch -keyalg RSA -keysize 2048 -validity 10000 \
+      -storepass "$pw" -keypass "$pw" -dname "CN=Infinite Robotics 96, O=Bioglow NativeWatch, C=US"
+    printf 'storeFile=nativewatch-release.keystore\nstorePassword=%s\nkeyAlias=nativewatch\nkeyPassword=%s\n' "$pw" "$pw" > android/keystore.properties
+    chmod 600 android/keystore.properties "$ks"
+    say "Created $ks and android/keystore.properties (both are git-ignored)."
+    echo "   Back both up somewhere safe (password manager + a second copy). With Play App Signing you can recover from loss, but only through Google support."
+    ;;
+
   android-aab)
-    # Play Store bundle. Needs an https API. Signing is set up in the store-release phase.
-    [ -n "${API_BASE:-}" ] || die "Set API_BASE to your public https server, e.g. API_BASE=https://nativewatch.example.org npm run android:aab"
-    case "$API_BASE" in https://*) ;; *) die "API_BASE must start with https:// for a store build." ;; esac
+    # Play Store bundle, signed with the release key. Needs an https API and the Supabase settings.
+    store_checks
+    [ -f android/keystore.properties ] || die "No release key yet. Run: npm run android:keystore"
+    export VERSION_NAME="${VERSION_NAME:-$(app_version)}" VERSION_CODE="${VERSION_CODE:-$(date +%y%m%d%H)}"
     build_web android "$API_BASE" 0
-    say "Building release bundle (.aab)"
-    (cd android && ./gradlew bundleRelease)
-    mkdir -p release && cp android/app/build/outputs/bundle/release/app-release*.aab release/ 2>/dev/null || true
+    say "Building release bundle $VERSION_NAME (code $VERSION_CODE)"
+    (cd android && ./gradlew clean bundleRelease)
+    mkdir -p release && cp android/app/build/outputs/bundle/release/app-release*.aab "release/NativeWatch-$VERSION_NAME-$VERSION_CODE.aab"
     ls release/*.aab
+    echo "   Upload this file in Play Console -> Testing -> Internal testing."
+    ;;
+
+  ios-archive)
+    # App Store / TestFlight build. Needs your Apple Developer Team ID (10 characters, developer.apple.com -> Membership).
+    store_checks
+    [ -n "${IOS_TEAM_ID:-}" ] || die "Set IOS_TEAM_ID=<your 10-character Apple team id>."
+    build_web ios "$API_BASE" 0
+    ver="$(app_version)"; build="${BUILD_NUMBER:-$(date +%y%m%d%H%M)}"
+    mkdir -p release
+    say "Archiving $ver ($build)"
+    xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
+      -archivePath release/NativeWatch.xcarchive -allowProvisioningUpdates \
+      DEVELOPMENT_TEAM="$IOS_TEAM_ID" MARKETING_VERSION="$ver" CURRENT_PROJECT_VERSION="$build" archive
+    printf '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>teamID</key><string>%s</string><key>destination</key><string>upload</string></dict></plist>' "$IOS_TEAM_ID" > release/ExportOptions.plist
+    say "Uploading to App Store Connect (TestFlight)"
+    xcodebuild -exportArchive -archivePath release/NativeWatch.xcarchive -exportOptionsPlist release/ExportOptions.plist -allowProvisioningUpdates
+    echo "   Done. The build appears in App Store Connect -> TestFlight after processing (about 10-30 minutes)."
     ;;
 
   *)
-    echo "Usage: native.sh doctor | ios-sim | ios-device | ios-targets | ios-open | android-emu | android-device | android-targets | android-open | android-apk | android-aab"
+    echo "Usage: native.sh doctor | ios-sim | ios-device | ios-targets | ios-open | android-emu | android-device | android-targets | android-open | android-apk | android-keystore | android-aab | ios-archive"
     ;;
 esac

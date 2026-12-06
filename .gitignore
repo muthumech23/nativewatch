@@ -36,3 +36,11 @@ android/app/build/
 android/local.properties
 ios/App/App/public/
 android/app/src/main/assets/public/
+
+# Signing secrets: never commit
+android/keystore.properties
+*.keystore
+*.jks
+ios/*.p8
+ios/DerivedData/
+ios/build/
