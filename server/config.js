@@ -30,6 +30,13 @@ function loadOwnerEmail() {
   return 'owner@example.invalid';
 }
 
+if (env.DEMO_PIN_ENABLED === 'true' && (env.DEMO_PIN || '').length < 6) {
+  console.warn('[config] DEMO_PIN_ENABLED is true but DEMO_PIN is shorter than 6 characters — demo access stays OFF.');
+}
+if (env.DEMO_PIN_ENABLED === 'true' && production) {
+  console.warn('[config] !!! DEMO PIN LOGIN IS ENABLED IN PRODUCTION. Turn it off after the sponsor demo (DEMO_PIN_ENABLED=false).');
+}
+
 export const config = {
   production,
   port: Number(env.PORT || 8787),
@@ -77,6 +84,16 @@ export const config = {
     'http://localhost', // Android (development scheme)
     ...(env.CORS_ORIGINS || '').split(/[\s,]+/).filter(Boolean),
   ]),
+
+  /** Google and Apple sign-in. Comma-separated client ids (web, iOS, Android) the ID tokens may be issued for. */
+  googleClientIds: new Set((env.GOOGLE_CLIENT_IDS || '').split(/[\s,]+/).filter(Boolean)),
+  appleClientIds: new Set((env.APPLE_CLIENT_IDS || '').split(/[\s,]+/).filter(Boolean)),
+
+  /** Sponsor-demo shortcut: a PIN that signs in as a short-lived demo admin. Off unless DEMO_PIN_ENABLED=true. */
+  demoPinEnabled: env.DEMO_PIN_ENABLED === 'true' && (env.DEMO_PIN || '').length >= 6,
+  demoPin: env.DEMO_PIN || '',
+  demoEmail: (env.DEMO_ADMIN_EMAIL || 'demo-admin@nativewatch.invalid').trim().toLowerCase(),
+  demoSessionHours: 2,
 
   sessionDays: 14,
   inviteHours: 72,

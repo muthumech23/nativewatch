@@ -3,6 +3,7 @@ import { adminApi, type AdminUser } from '../services/adminApi';
 import { BrandMark } from './Brand';
 import { BRAND } from '../brand';
 import type { TabId } from '../types';
+import { socialLogin, type SocialConfig } from '../lib/social';
 
 type View = 'welcome' | 'signin' | 'create' | 'created' | 'setup';
 
@@ -41,7 +42,7 @@ export function AuthGate({ online, inviteToken, onSignedIn, onCancel, onNavigate
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4">
         {view === 'welcome' && (
-          <Welcome online={online} onSignIn={() => setView('signin')} onCreate={() => setView('create')} onCancel={onCancel} />
+          <Welcome online={online} onSignIn={() => setView('signin')} onCreate={() => setView('create')} onCancel={onCancel} onDone={onSignedIn} onNavigate={onNavigate} />
         )}
         {view === 'signin' && <SignIn onDone={onSignedIn} onCreate={() => setView('create')} onBack={() => setView('welcome')} />}
         {view === 'create' && <CreateAccount onDone={() => setView('created')} onBack={() => setView('welcome')} onNavigate={onNavigate} />}
@@ -81,7 +82,84 @@ function ErrorList({ error }: { error: string }) {
   ) : null;
 }
 
-function Welcome({ online, onSignIn, onCreate, onCancel }: { online: boolean; onSignIn: () => void; onCreate: () => void; onCancel: () => void }) {
+/** Google and Apple buttons, plus the sponsor-demo PIN when the server enables it. Shown only for what the server has set up. */
+function SocialButtons({ onDone, onNavigate }: { onDone: (u: AdminUser) => void; onNavigate: (t: TabId) => void }) {
+  const [cfg, setCfg] = useState<{ social: SocialConfig; demoPin: boolean } | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
+  const [pin, setPin] = useState('');
+
+  useEffect(() => {
+    adminApi.config().then((c) => setCfg({ social: c.social, demoPin: c.demoPin })).catch(() => undefined);
+  }, []);
+  if (!cfg || (!cfg.social.google && !cfg.social.apple && !cfg.demoPin)) return null;
+
+  async function go(provider: 'google' | 'apple') {
+    setBusy(true);
+    setError('');
+    try {
+      const { idToken, name } = await socialLogin(provider, cfg!.social);
+      const { user } = await adminApi.socialLogin(provider, idToken, name, { acceptedTerms: true, termsVersion: BRAND.legalVersion });
+      onDone(user);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '';
+      if (!/cancel/i.test(msg)) setError(msg || 'Sign-in failed. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function demo(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      onDone((await adminApi.demoLogin(pin)).user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Incorrect PIN.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      {cfg.social.apple && (
+        <button type="button" disabled={busy} onClick={() => go('apple')} className="btn w-full border-ink bg-ink text-white">
+           Continue with Apple
+        </button>
+      )}
+      {cfg.social.google && (
+        <button type="button" disabled={busy} onClick={() => go('google')} className="btn-outline w-full">
+          <span className="font-bold text-[#4285F4]">G</span> Continue with Google
+        </button>
+      )}
+      {(cfg.social.apple || cfg.social.google) && (
+        <p className="text-center text-[12px] leading-snug text-steel">
+          By continuing you accept the{' '}
+          <button type="button" className="underline" onClick={() => onNavigate('terms')}>Terms of Use</button> and{' '}
+          <button type="button" className="underline" onClick={() => onNavigate('privacy')}>Privacy Policy</button>.
+        </p>
+      )}
+      {cfg.demoPin &&
+        (pinOpen ? (
+          <form onSubmit={demo} className="card flex gap-2 p-2">
+            <input className="field min-w-0 flex-1" type="password" inputMode="numeric" autoComplete="off" placeholder="Demo PIN" value={pin} onChange={(e) => setPin(e.target.value)} />
+            <button type="submit" className="btn-primary px-3" disabled={busy || pin.length < 6}>
+              Go
+            </button>
+          </form>
+        ) : (
+          <button type="button" className="min-h-[40px] w-full font-mono text-[12px] tracking-wider text-steel underline underline-offset-2" onClick={() => setPinOpen(true)}>
+            SPONSOR DEMO ACCESS
+          </button>
+        ))}
+      <ErrorList error={error} />
+    </div>
+  );
+}
+
+function Welcome({ online, onSignIn, onCreate, onCancel, onDone, onNavigate }: { online: boolean; onSignIn: () => void; onCreate: () => void; onCancel: () => void; onDone: (u: AdminUser) => void; onNavigate: (t: TabId) => void }) {
   return (
     <>
       <div className="card p-4">
@@ -105,6 +183,7 @@ function Welcome({ online, onSignIn, onCreate, onCancel }: { online: boolean; on
       )}
 
       <div className="mt-auto space-y-2">
+        {online && <SocialButtons onDone={onDone} onNavigate={onNavigate} />}
         <button type="button" className="btn-primary w-full" onClick={onSignIn} disabled={!online}>
           Sign In
         </button>

@@ -1,4 +1,4 @@
-# Bioglow NativeWatch — Lake County, IL
+# Bioglow NativeWatch — Lake & Cook County, IL
 
 *Know your plants. Protect what's native.*
 
@@ -70,3 +70,36 @@ the Guide tab, or baked in with `VITE_PLANTNET_API_KEY` — both expose the key 
 - `src/services/adminApi.ts` — API client
 - `src/components/ScannerView.tsx`, `WorkflowGuide.tsx`, `DiagnosticReport.tsx`, `EddmapsSheet.tsx`, `FieldLog.tsx`
 - `src/data/lakeCountyDatabase.ts`, `src/services/plantnetService.ts`
+
+
+## Native apps (iPhone and Android)
+The same React code runs as real iOS and Android apps through Capacitor. Admin tools are web-only; the apps carry the user flow.
+Run `npm run native:doctor` first: it checks Xcode, CocoaPods, Java, adb, emulators and prints this Mac's Wi-Fi address.
+
+| Goal | Command |
+|---|---|
+| iPhone Simulator | `npm run ios:sim` (`IOS_SIM_NAME="iPhone 17" npm run ios:sim` to pick another) |
+| Physical iPhone (USB, same Wi-Fi) | `npm run ios:device` — set your Team once in Xcode (`npm run ios:open` > Signing) |
+| Android emulator | `npm run android:emu` (`ANDROID_AVD=Pixel_10` to pick) |
+| Physical Android phone (USB debugging on) | `npm run android:device` (uses `adb reverse`, no Wi-Fi needed) |
+| Android file to install on any phone | `API_BASE=https://your-server npm run android:apk` → `release/NativeWatch-debug.apk` |
+| Play Store bundle | `API_BASE=https://your-server npm run android:aab` → `release/*.aab` (signing: see below) |
+| Open Xcode / Android Studio | `npm run ios:open` / `npm run android:open` |
+| List devices | `npm run ios:targets` / `npm run android:targets` |
+| Regenerate icons and splash | `npm run assets` (sources in `assets/`, logo in `assets/brand/`) |
+
+Run the server first (`npm run dev:server`, port 8787) for the dev commands. Simulators reach it at `localhost`, the Android emulator at `10.0.2.2`, a USB Android phone through `adb reverse`, and a physical iPhone through this Mac's Wi-Fi address.
+Store builds must use an **https** `API_BASE` and are built without the dev flag. The server allows the apps' origins through CORS (see `CORS_ORIGINS`); native sign-in uses a Bearer token instead of a cookie.
+
+**One-time setup you must do with your own accounts**
+- App id is `org.infiniterobotics96.nativewatch` (`APP_ID=` to override, then `npx cap sync`). It must match what you registered with Apple and Google.
+- Google sign-in: create OAuth clients (Web, iOS, Android with your SHA-1) and set `GOOGLE_CLIENT_IDS` (web id first) and `GOOGLE_IOS_CLIENT_ID`; add the iOS reversed-client-id URL scheme in Xcode.
+- Apple sign-in: enable the "Sign in with Apple" capability in Xcode; create a Services ID for the web flow; set `APPLE_CLIENT_IDS` (Services ID, then the bundle id).
+- Android release signing: create a keystore and add a `signingConfigs` block in `android/app/build.gradle` before uploading the `.aab`.
+- Camera/GPS permission texts are already in `Info.plist` and `AndroidManifest.xml`.
+
+## Sponsor demo PIN
+For sponsor demos only: set `DEMO_PIN_ENABLED=true` and `DEMO_PIN` (6+ characters) on the demo server. A "Sponsor demo access" link appears on the sign-in screen; the PIN signs in as a demo admin for 2 hours, rate-limited, web only, every use is logged. Leave it off everywhere else.
+
+## Screenshots
+Web screenshots of the current build are in `docs/screenshots/` (`phone-*` at 390×844, `web-*` desktop admin).

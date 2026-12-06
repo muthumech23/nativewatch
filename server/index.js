@@ -3,7 +3,8 @@
 import express from 'express';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { readFileSync } from 'node:fs';
 import { config } from './config.js';
 import { audit, db, newId, now } from './db.js';
@@ -53,14 +54,19 @@ function inlineHashes(tag) {
   }
 }
 const scriptHashes = inlineHashes('script');
+// Google / Apple sign-in load their own scripts and open a popup. Allowed only when a provider is set up.
+const GOOGLE_HOSTS = config.googleClientIds.size ? ['https://accounts.google.com', 'https://apis.google.com'] : [];
+const APPLE_HOSTS = config.appleClientIds.size ? ['https://appleid.cdn-apple.com', 'https://appleid.apple.com'] : [];
+const socialHosts = [...GOOGLE_HOSTS, ...APPLE_HOSTS].join(' ');
 const csp = [
   "default-src 'self'",
-  `script-src 'self' ${scriptHashes.join(' ')}`.trim(),
-  "style-src 'self' 'unsafe-inline'", // React sets inline style attributes
-  "img-src 'self' data: blob:",
+  `script-src 'self' ${scriptHashes.join(' ')} ${socialHosts}`.trim(),
+  `style-src 'self' 'unsafe-inline' ${GOOGLE_HOSTS.join(' ')}`.trim(), // React sets inline style attributes
+  `img-src 'self' data: blob: ${GOOGLE_HOSTS.length ? 'https://*.googleusercontent.com' : ''}`.trim(),
   "font-src 'self' data:",
   "media-src 'self' blob:",
-  "connect-src 'self'",
+  `connect-src 'self' ${socialHosts}`.trim(),
+  `frame-src ${GOOGLE_HOSTS.length ? 'https://accounts.google.com' : "'none'"}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -85,7 +91,8 @@ app.set('trust proxy', 1);
  * Access comes from .env, not from the database: OWNER_EMAIL is the owner, anyone listed in ADMIN_EMAILS is an
  * admin, and every other account is a member. Computed on each request, so editing .env and restarting changes access.
  */
-const roleFor = (email) => (email === config.ownerEmail ? 'owner' : config.adminEmails.has(email) ? 'admin' : 'member');
+const roleFor = (email) =>
+  email === config.ownerEmail ? 'owner' : config.adminEmails.has(email) || (config.demoPinEnabled && email === config.demoEmail) ? 'admin' : 'member';
 const isAdminRole = (role) => role === 'owner' || role === 'admin';
 
 const publicUser = (u) =>
@@ -119,12 +126,12 @@ function setSessionCookie(res, token, maxAgeSec) {
   );
 }
 
-function createSession(res, user) {
+function createSession(res, user, hours = config.sessionDays * 24) {
   const token = randomToken();
-  const expires = new Date(Date.now() + config.sessionDays * 864e5).toISOString();
+  const expires = new Date(Date.now() + hours * 36e5).toISOString();
   db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)').run(hashToken(token), user.id, now(), expires);
   db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now(), user.id);
-  setSessionCookie(res, token, config.sessionDays * 86400);
+  setSessionCookie(res, token, Math.round(hours * 3600));
   return token;
 }
 
@@ -233,6 +240,12 @@ app.get('/api/config', (req, res) => {
   res.json({
     plantnet: { active: managed || Boolean(config.envPlantnetKey), source: managed ? 'admin' : config.envPlantnetKey ? 'env' : 'none' },
     guest: { perDay: limits.guestPerDay, remaining: guestRemaining(clean(req.get('x-device-id'), 64), req.ip) },
+    // Public client ids only (never secrets). A provider appears only when it is set up on the server.
+    social: {
+      google: config.googleClientIds.size ? { webClientId: [...config.googleClientIds][0], iosClientId: process.env.GOOGLE_IOS_CLIENT_ID || '' } : null,
+      apple: config.appleClientIds.size ? { clientId: [...config.appleClientIds][0] } : null,
+    },
+    demoPin: config.demoPinEnabled,
   });
 });
 
@@ -387,6 +400,97 @@ app.post('/api/auth/signup', json, async (req, res) => {
     await sendMail({ to: email, ...templates.accountSetup(existing.name, link, config.inviteHours) });
   }
   res.status(202).json({ ok: true });
+});
+
+// ---- Google / Apple sign-in ------------------------------------------------
+const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
+const appleKeys = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'));
+const socialLimit = rateLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
+
+/** Verify a provider's ID token (signature, issuer, audience, expiry). Returns { subject, email, name } or throws. */
+async function verifySocialToken(provider, idToken) {
+  const g = provider === 'google';
+  const ids = g ? config.googleClientIds : config.appleClientIds;
+  if (!ids.size) throw new Error('not-configured');
+  const { payload } = await jwtVerify(idToken, g ? googleKeys : appleKeys, {
+    issuer: g ? ['https://accounts.google.com', 'accounts.google.com'] : 'https://appleid.apple.com',
+    audience: [...ids],
+  });
+  const verified = payload.email_verified === true || payload.email_verified === 'true';
+  const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+  return { subject: String(payload.sub), email: verified ? email : '', name: typeof payload.name === 'string' ? payload.name : '' };
+}
+
+app.post('/api/auth/social', json, async (req, res) => {
+  if (!socialLimit(req.ip)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+  const provider = req.body?.provider;
+  if (provider !== 'google' && provider !== 'apple') return res.status(400).json({ error: 'Unknown sign-in provider.' });
+  let who;
+  try {
+    who = await verifySocialToken(provider, clean(req.body?.idToken, 4096));
+  } catch (e) {
+    const msg = e.message === 'not-configured' ? `${provider === 'google' ? 'Google' : 'Apple'} sign-in is not set up on this server.` : 'Could not verify your sign-in. Please try again.';
+    return res.status(e.message === 'not-configured' ? 503 : 401).json({ error: msg });
+  }
+  let user = null;
+  const linked = db.prepare('SELECT user_id FROM auth_identities WHERE provider = ? AND subject = ?').get(provider, who.subject);
+  if (linked) user = getUserById(linked.user_id);
+  if (!user && who.email) {
+    user = getUserByEmail(who.email) ?? null;
+    if (user && user.status === 'disabled') return res.status(403).json({ error: 'This account is disabled.' });
+  }
+  if (!user) {
+    if (!who.email) return res.status(400).json({ error: 'Your account did not share a verified email address, so we cannot create an account.' });
+    if (req.body?.acceptedTerms !== true) return res.status(409).json({ error: 'Please accept the Terms of Use and Privacy Policy.', needsTerms: true });
+    const id = newId();
+    const name = clean(req.body?.name, 120) || who.name || who.email.split('@')[0];
+    db.prepare("INSERT INTO users (id, email, name, role, status, created_at) VALUES (?,?,?, 'member', 'active', ?)").run(id, who.email, name, now());
+    db.prepare('INSERT INTO legal_acceptance (user_id, version, accepted_at) VALUES (?,?,?)').run(id, clean(req.body?.termsVersion, 40) || 'unknown', now());
+    audit(null, 'account.created', `${provider} sign-in <${who.email}>`);
+    user = getUserById(id);
+  }
+  if (user.status === 'invited') db.prepare("UPDATE users SET status = 'active' WHERE id = ?").run(user.id); // the provider proved the email
+  db.prepare('INSERT OR IGNORE INTO auth_identities (provider, subject, user_id, created_at) VALUES (?,?,?,?)').run(provider, who.subject, user.id, now());
+  const token = createSession(res, getUserById(user.id));
+  audit(user, `auth.login.${provider}`);
+  res.json(sessionBody(req, token, getUserById(user.id)));
+});
+
+// ---- Sponsor demo PIN (off unless DEMO_PIN_ENABLED=true) --------------------
+const demoLimit = rateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+app.post('/api/auth/demo', json, (req, res) => {
+  if (!config.demoPinEnabled || isNativeClient(req)) return res.status(404).json({ error: 'Not found.' });
+  if (!demoLimit(req.ip)) return res.status(429).json({ error: 'Too many attempts. Wait 15 minutes.' });
+  const a = Buffer.from(createHash('sha256').update(String(req.body?.pin ?? '')).digest('hex'));
+  const b = Buffer.from(createHash('sha256').update(config.demoPin).digest('hex'));
+  if (!timingSafeEqual(a, b)) return res.status(401).json({ error: 'Incorrect PIN.' });
+  let user = getUserByEmail(config.demoEmail);
+  if (!user) {
+    const id = newId();
+    db.prepare("INSERT INTO users (id, email, name, role, status, created_at) VALUES (?,?,?, 'member', 'active', ?)").run(id, config.demoEmail, 'Sponsor Demo', now());
+    user = getUserById(id);
+  }
+  const token = createSession(res, user, config.demoSessionHours);
+  audit(user, 'auth.login.demo_pin');
+  res.json(sessionBody(req, token, user));
+});
+
+// ---- Delete my account (required by the App Store and Google Play) ----------
+app.delete('/api/auth/account', json, requireUser, async (req, res) => {
+  const u = req.user;
+  if (roleFor(u.email) === 'owner') return res.status(403).json({ error: 'The owner account cannot be deleted here.' });
+  if (u.password_hash) {
+    if (!(await verifyPassword(req.body?.password || '', u.password_hash))) return res.status(400).json({ error: 'Password is incorrect.' });
+  } else if (req.body?.confirm !== 'DELETE') {
+    return res.status(400).json({ error: 'Type DELETE to confirm.' });
+  }
+  // Foreign keys remove the person's sessions, tokens, scans, legal acceptances and linked sign-ins.
+  db.prepare('DELETE FROM outbox WHERE to_addr = ?').run(u.email);
+  db.prepare('DELETE FROM applications WHERE email = ?').run(u.email);
+  db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
+  audit({ id: null, email: 'deleted-user' }, 'account.deleted', 'by the account holder');
+  setSessionCookie(res, '', 0);
+  res.json({ ok: true });
 });
 
 // Forgot password: emails a link that sets a new password. Always answers the same, so it cannot reveal who has an account.

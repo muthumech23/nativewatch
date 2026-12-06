@@ -9,7 +9,7 @@ export function PoweredByPlantNet({ className = '' }: { className?: string }) {
       href="https://plantnet.org"
       target="_blank"
       rel="noopener noreferrer"
-      className={`inline-flex min-h-[32px] items-center gap-1.5 font-mono text-[12px] tracking-wider text-steel ${className}`}
+      className={`inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap font-mono text-[12px] tracking-wider text-steel ${className}`}
     >
       <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-moss" />
       Powered by <strong className="font-bold text-forest">Pl@ntNet</strong>

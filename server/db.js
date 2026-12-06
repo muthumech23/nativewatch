@@ -89,6 +89,14 @@ CREATE TABLE IF NOT EXISTS legal_acceptance (
   accepted_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS legal_user ON legal_acceptance (user_id);
+-- Google / Apple identities linked to an account (provider + the provider's id for the person).
+CREATE TABLE IF NOT EXISTS auth_identities (
+  provider   TEXT NOT NULL,
+  subject    TEXT NOT NULL,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (provider, subject)
+);
 CREATE TABLE IF NOT EXISTS outbox (
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
   at        TEXT NOT NULL,

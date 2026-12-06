@@ -34,8 +34,11 @@ export function AccountPage({ user, onSignOut }: { user: AdminUser; onSignOut: (
         <div key="password" className={SCREEN}>
           <ChangePassword />
         </div>,
+        <div key="delete" className={SCREEN}>
+          <DeleteAccount user={user} onDeleted={onSignOut} />
+        </div>,
       ]}
-      titles={['Account', 'Password']}
+      titles={['Account', 'Password', 'Delete']}
     />
   );
 }
@@ -80,5 +83,55 @@ function ChangePassword() {
         {busy ? 'Updating…' : 'Update Password'}
       </button>
     </form>
+  );
+}
+
+function DeleteAccount({ user, onDeleted }: { user: AdminUser; onDeleted: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (user.role === 'owner') {
+    return <p className="text-[15px] leading-snug text-steel">The owner account cannot be deleted from the app.</p>;
+  }
+  async function remove(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      // Accounts with a password confirm with it; Google/Apple-only accounts type DELETE.
+      await adminApi.deleteAccount({ password: value, confirm: value });
+      onDeleted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the account.');
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <h2 className="text-[17px] font-semibold text-forest">Delete my account</h2>
+      <p className="text-[15px] leading-snug text-steel">
+        This permanently removes your account, your saved scans and your sign-in details from our server. Photos were never stored. It cannot be undone.
+      </p>
+      {open ? (
+        <form onSubmit={remove} className="space-y-3">
+          <label className="block">
+            <span className="label">Enter your password (or type DELETE if you signed in with Google or Apple)</span>
+            <input className="field mt-1" type="password" autoComplete="current-password" value={value} onChange={(e) => setValue(e.target.value)} />
+          </label>
+          {error && <p role="alert" className="border border-rust bg-rust-50 p-2 text-[14px] text-rust">{error}</p>}
+          <button type="submit" className="btn-rust w-full" disabled={busy || !value}>
+            {busy ? 'Deleting…' : 'Permanently delete my account'}
+          </button>
+          <button type="button" className="btn-outline w-full" onClick={() => setOpen(false)} disabled={busy}>
+            Cancel
+          </button>
+        </form>
+      ) : (
+        <button type="button" className="btn-outline mt-auto w-full border-rust text-rust" onClick={() => setOpen(true)}>
+          Delete my account…
+        </button>
+      )}
+    </>
   );
 }

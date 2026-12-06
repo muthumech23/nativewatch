@@ -123,7 +123,6 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
         <button type="button" onClick={onNewScan} className="inline-flex min-h-[44px] items-center font-mono text-[13px] tracking-wider text-forest">
           ← NEW SCAN
         </button>
-        <PoweredByPlantNet />
         {identify.saved ? (
           <span className="border border-moss px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wider text-moss">✓ SAVED TO ACCOUNT</span>
         ) : !live ? (
@@ -192,6 +191,10 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
             <p className="mt-1 text-steel">Retake a closer photo showing leaves plus flowers or fruit before reporting to EDDMapS.</p>
           </div>
         ))}
+
+      <div className="mt-auto pt-2 text-center">
+        <PoweredByPlantNet />
+      </div>
     </div>
   );
 

@@ -1,4 +1,5 @@
 import { apiInit, setSessionToken } from '../lib/native';
+import type { SocialConfig } from '../lib/social';
 /**
  * Client for the NativeWatch server (server/index.js). Accounts, sign-in, saved scans, the invasive plant list,
  * API keys and the activity log live on the server; when it is not reachable (for example in a static preview)
@@ -177,7 +178,11 @@ export function serverAvailable(): Promise<boolean> {
 
 export const adminApi = {
   config: () =>
-    request<{ plantnet: { active: boolean; source: 'admin' | 'env' | 'none' }; guest: { perDay: number; remaining: number } }>('GET', '/api/config'),
+    request<{ plantnet: { active: boolean; source: 'admin' | 'env' | 'none' }; guest: { perDay: number; remaining: number }; social: SocialConfig; demoPin: boolean }>('GET', '/api/config'),
+  socialLogin: (provider: 'google' | 'apple', idToken: string, name: string, terms: { acceptedTerms: boolean; termsVersion: string }) =>
+    request<{ user: AdminUser }>('POST', '/api/auth/social', { provider, idToken, name, ...terms }),
+  demoLogin: (pin: string) => request<{ user: AdminUser }>('POST', '/api/auth/demo', { pin }),
+  deleteAccount: (b: { password?: string; confirm?: string }) => request<{ ok: true }>('DELETE', '/api/auth/account', b),
   usage: () => request<AppUsage>('GET', '/api/admin/usage'),
   forgotPassword: (email: string) => request<{ ok: true }>('POST', '/api/auth/forgot', { email }),
   me: () => request<{ user: AdminUser | null }>('GET', '/api/auth/me'),
