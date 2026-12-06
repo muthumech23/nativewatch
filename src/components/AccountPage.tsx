@@ -99,8 +99,7 @@ function DeleteAccount({ user, onDeleted }: { user: AdminUser; onDeleted: () => 
     setBusy(true);
     setError('');
     try {
-      // Accounts with a password confirm with it; Google/Apple-only accounts type DELETE.
-      await adminApi.deleteAccount({ password: value, confirm: value });
+      await adminApi.deleteAccount({ confirm: value });
       onDeleted();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete the account.');
@@ -116,11 +115,11 @@ function DeleteAccount({ user, onDeleted }: { user: AdminUser; onDeleted: () => 
       {open ? (
         <form onSubmit={remove} className="space-y-3">
           <label className="block">
-            <span className="label">Enter your password (or type DELETE if you signed in with Google or Apple)</span>
-            <input className="field mt-1" type="password" autoComplete="current-password" value={value} onChange={(e) => setValue(e.target.value)} />
+            <span className="label">Type DELETE to confirm</span>
+            <input className="field mt-1" autoComplete="off" autoCapitalize="characters" value={value} onChange={(e) => setValue(e.target.value)} />
           </label>
           {error && <p role="alert" className="border border-rust bg-rust-50 p-2 text-[14px] text-rust">{error}</p>}
-          <button type="submit" className="btn-rust w-full" disabled={busy || !value}>
+          <button type="submit" className="btn-rust w-full" disabled={busy || value !== 'DELETE'}>
             {busy ? 'Deleting…' : 'Permanently delete my account'}
           </button>
           <button type="button" className="btn-outline w-full" onClick={() => setOpen(false)} disabled={busy}>

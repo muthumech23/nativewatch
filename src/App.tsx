@@ -12,7 +12,9 @@ import { EddmapsSheet } from './components/EddmapsSheet';
 import { FieldLog } from './components/FieldLog';
 import { GuideView } from './components/GuideView';
 import { OnboardingModal } from './components/WorkflowGuide';
-import { AuthGate } from './components/AuthGate';
+import { AuthGate, TermsPrompt } from './components/AuthGate';
+import { supabase } from './lib/supabase';
+import { BRAND } from './brand';
 import { LockedFeature } from './components/LockedFeature';
 import { AccountPage } from './components/AccountPage';
 import { AdminConsole } from './components/AdminConsole';
@@ -39,24 +41,6 @@ const TITLES: Record<TabId, string> = {
 /** Pages that need a signed-in account. Everything else, including the scanner, is open to everyone. */
 const MEMBER_TABS: TabId[] = ['log', 'account'];
 
-/**
- * Reads the ?invite= account setup token and removes it from the address bar. Runs once at module load, so React's
- * double-run of state initialisers in development cannot read an already-cleaned URL.
- */
-const INITIAL_INVITE: string | null = (() => {
-  const q = new URLSearchParams(window.location.search);
-  const invite = q.get('invite');
-  if (invite === null) return null;
-  q.delete('invite');
-  const rest = q.toString();
-  try {
-    window.history.replaceState(null, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
-  } catch {
-    /* sandboxed viewers may refuse history changes */
-  }
-  return invite;
-})();
-
 /** Load the admin-managed invasive list; the bundled copy stays in use if the server can't be reached. */
 async function refreshRegistry() {
   if (!(await serverAvailable())) return;
@@ -70,7 +54,7 @@ export default function App() {
   useEffect(() => {
     void refreshRegistry(); // load the chosen county's list now and whenever it changes
   }, [countyId]);
-  const [tab, setTab] = useState<TabId>(INITIAL_INVITE ? 'signin' : 'home');
+  const [tab, setTab] = useState<TabId>('home');
   // Where to go after signing in (the page that asked for it).
   const [afterSignIn, setAfterSignIn] = useState<TabId>('home');
   const [location, setLocation] = useState<GeoPoint>(DEFAULT_LOCATION);
@@ -81,22 +65,41 @@ export default function App() {
   const [scans, setScans] = useState<ScanRecord[]>(() => storage.loadScans());
   const [onboarding, setOnboarding] = useState(false);
 
-  const [session, setSession] = useState<{ checked: boolean; online: boolean; user: AdminUser | null }>({
+  const [session, setSession] = useState<{ checked: boolean; online: boolean; user: AdminUser | null; needsTerms: boolean }>({
     checked: false,
     online: false,
     user: null,
+    needsTerms: false,
   });
-  const [invite, setInvite] = useState<string | null>(INITIAL_INVITE);
+  // True while the person opened a password-reset link and still has to choose a new password.
+  const [recovery, setRecovery] = useState(false);
 
+  // Who is signed in: read from our server whenever Supabase says the session changed (sign-in, sign-out, a link, a redirect back).
   useEffect(() => {
     let alive = true;
-    (async () => {
+    const refresh = async () => {
       const online = await serverAvailable();
-      const user = online ? await adminApi.me().then((r) => r.user).catch(() => null) : null;
-      if (alive) setSession({ checked: true, online, user });
-    })();
+      let me: { user: AdminUser | null; needsTerms?: boolean } = { user: null };
+      if (online) me = await adminApi.me().catch(() => ({ user: null }));
+      if (me.user && me.needsTerms && localStorage.getItem('nw.pendingTerms')) {
+        // They ticked the box on the sign-in page before using Google or Apple.
+        await adminApi.acceptTerms(localStorage.getItem('nw.pendingTerms') || BRAND.legalVersion).catch(() => undefined);
+        localStorage.removeItem('nw.pendingTerms');
+        me = { user: me.user, needsTerms: false };
+      }
+      if (alive) setSession({ checked: true, online, user: me.user, needsTerms: !!me.user && !!me.needsTerms });
+    };
+    void refresh();
+    const sub = supabase?.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecovery(true);
+        setTab('signin');
+      }
+      if (event !== 'TOKEN_REFRESHED') setTimeout(() => void refresh(), 0);
+    });
     return () => {
       alive = false;
+      sub?.data.subscription.unsubscribe();
     };
   }, []);
 
@@ -135,7 +138,7 @@ export default function App() {
   }
 
   function handleSignedIn(u: AdminUser) {
-    setInvite(null);
+    setRecovery(false);
     setSession((s) => ({ ...s, user: u }));
     changeTab(afterSignIn);
   }
@@ -218,11 +221,11 @@ export default function App() {
           {activeTab === 'signin' && (
             <AuthGate
               online={session.online}
-              inviteToken={invite}
+              recovery={recovery}
               onSignedIn={handleSignedIn}
               onNavigate={changeTab}
               onCancel={() => {
-                setInvite(null);
+                setRecovery(false);
                 changeTab(afterSignIn);
               }}
             />
@@ -325,6 +328,16 @@ export default function App() {
           />
         )}
         {onboarding && <OnboardingModal onClose={closeOnboarding} />}
+        {session.needsTerms && (
+          <TermsPrompt
+            onAccept={async () => {
+              await adminApi.acceptTerms(BRAND.legalVersion);
+              setSession((x) => ({ ...x, needsTerms: false }));
+            }}
+            onDecline={signOut}
+            onNavigate={changeTab}
+          />
+        )}
       </div>
     </div>
   );

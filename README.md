@@ -6,7 +6,7 @@ A Bioglow biodiversity app (web, mobile-first) that supports native plants in th
 plant, identify it with Pl@ntNet, and check it against the community's Lake County invasive plant list. Signed-in members'
 scans are saved and checked on the server. Currently serving Lake County, Illinois only.
 
-React + TypeScript + Tailwind front end, Express + SQLite server.
+React + TypeScript + Tailwind front end, Express server, **Supabase** (Postgres database + sign-in). Setup: `docs/SUPABASE_PLAN.md`.
 
 The app name, slogan, mission and service area live in `shared/brand.json` (used by both the app and the server's emails).
 
@@ -20,8 +20,8 @@ The app name, slogan, mission and service area live in `shared/brand.json` (used
     npm run build
     npm start        # loads .env automatically
 Then open APP_URL. For development: `npm run dev:server` in one terminal and `npm run dev` in another
-(Vite proxies /api to port 8787). Requires Node 22.13+. Data lives in `DATA_DIR` (SQLite) — keep it on
-persistent storage and back it up.
+(Vite proxies /api to port 8787). Requires Node 22.13+. Data lives in your Supabase project (set `DATABASE_URL`);
+turn on its backups. `npm test` needs no Supabase: it starts a throwaway local Postgres (the `postgres` binaries must be on PATH).
 
 ## Who can do what
 | | Guest (no account) | Member (signed in) | Admin / owner |
@@ -36,7 +36,7 @@ The app opens on **Home**; nobody is asked to sign in until they open a members-
 EDDMapS reports also need a **live** Pl@ntNet identification (demo and test-specimen results can't be reported).
 
 ## Invasive plant list
-- Stored in SQLite (`invasive_species`). On first start the server seeds it from `shared/lake-county-registry.json`.
+- Stored in Postgres (`invasive_species`). On first start the server seeds it from `shared/lake-county-registry.json`. To load more plants later (Lake or Cook), see `docs/SEED_PLANTS.md`.
 - Admins add, edit, pause or remove species in **Admin → Plants**. Paused species keep their details but scans aren't checked against them.
 - The app loads the live list from `GET /api/registry` and falls back to the bundled JSON when the server is unreachable.
 - Native replacement plants are fixed in `shared/lake-county-registry.json`; admins choose from them per species.

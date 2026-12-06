@@ -3,7 +3,7 @@ import { adminApi, type AdminUser } from '../services/adminApi';
 import { BrandMark } from './Brand';
 import { BRAND } from '../brand';
 import type { TabId } from '../types';
-import { socialLogin, type SocialConfig } from '../lib/social';
+import { enabledProviders } from '../lib/supabase';
 
 type View = 'welcome' | 'signin' | 'create' | 'created' | 'setup';
 
@@ -12,23 +12,26 @@ const TITLES: Record<View, string> = {
   signin: 'Sign In',
   create: 'Create Account',
   created: 'Check Your Email',
-  setup: 'Set Your Password',
+  setup: 'Choose a New Password',
 };
 
 interface Props {
   /** False when this copy of the app cannot reach the server (for example a static preview). */
   online: boolean;
-  /** Set when the page was opened from an account setup link (?invite=…). */
-  inviteToken: string | null;
+  /** True when the person opened a password-reset link and must choose a new password. */
+  recovery: boolean;
   onSignedIn: (u: AdminUser) => void;
   /** Leave without signing in (back to the page that asked). */
   onCancel: () => void;
   onNavigate: (t: TabId) => void;
 }
 
-/** Sign in, create an account, or set a password from a setup link. Opened on request; never forced on visitors. */
-export function AuthGate({ online, inviteToken, onSignedIn, onCancel, onNavigate }: Props) {
-  const [view, setView] = useState<View>(inviteToken ? 'setup' : 'welcome');
+/** Sign in, create an account, or choose a new password from a reset link. Opened on request; never forced on visitors. */
+export function AuthGate({ online, recovery, onSignedIn, onCancel, onNavigate }: Props) {
+  const [view, setView] = useState<View>(recovery ? 'setup' : 'welcome');
+  useEffect(() => {
+    if (recovery) setView('setup');
+  }, [recovery]);
 
   return (
     <section aria-label={TITLES[view]} className="flex min-h-0 flex-1 flex-col">
@@ -45,17 +48,16 @@ export function AuthGate({ online, inviteToken, onSignedIn, onCancel, onNavigate
           <Welcome online={online} onSignIn={() => setView('signin')} onCreate={() => setView('create')} onCancel={onCancel} onDone={onSignedIn} onNavigate={onNavigate} />
         )}
         {view === 'signin' && <SignIn onDone={onSignedIn} onCreate={() => setView('create')} onBack={() => setView('welcome')} />}
-        {view === 'create' && <CreateAccount onDone={() => setView('created')} onBack={() => setView('welcome')} onNavigate={onNavigate} />}
+        {view === 'create' && <CreateAccount onSignedIn={onSignedIn} onDone={() => setView('created')} onBack={() => setView('welcome')} onNavigate={onNavigate} />}
         {view === 'created' && (
           <Notice tone="moss" title="✓ CHECK YOUR EMAIL">
-            If an account can be made for this address, a link to set your password is on its way. Open it on this device. The link
-            is valid for 72 hours.
+            We sent a link to confirm your address. Open it on this device, then sign in.
             <button type="button" className="btn-outline mt-3 w-full" onClick={() => setView('signin')}>
               Sign in instead
             </button>
           </Notice>
         )}
-        {view === 'setup' && inviteToken && <Setup token={inviteToken} onDone={onSignedIn} onBack={onCancel} />}
+        {view === 'setup' && <Setup onDone={onSignedIn} onBack={onCancel} />}
       </div>
     </section>
   );
@@ -82,26 +84,27 @@ function ErrorList({ error }: { error: string }) {
   ) : null;
 }
 
-/** Google and Apple buttons, plus the sponsor-demo PIN when the server enables it. Shown only for what the server has set up. */
+/** Google and Apple buttons (only for what the Supabase project has switched on), plus the sponsor-demo PIN when the server enables it. */
 function SocialButtons({ onDone, onNavigate }: { onDone: (u: AdminUser) => void; onNavigate: (t: TabId) => void }) {
-  const [cfg, setCfg] = useState<{ social: SocialConfig; demoPin: boolean } | null>(null);
+  const [cfg, setCfg] = useState<{ google: boolean; apple: boolean; demoPin: boolean } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [pin, setPin] = useState('');
 
   useEffect(() => {
-    adminApi.config().then((c) => setCfg({ social: c.social, demoPin: c.demoPin })).catch(() => undefined);
+    Promise.all([enabledProviders(), adminApi.config().catch(() => ({ demoPin: false }))]).then(([p, c]) => setCfg({ ...p, demoPin: c.demoPin }));
   }, []);
-  if (!cfg || (!cfg.social.google && !cfg.social.apple && !cfg.demoPin)) return null;
+  if (!cfg || (!cfg.google && !cfg.apple && !cfg.demoPin)) return null;
 
   async function go(provider: 'google' | 'apple') {
     setBusy(true);
     setError('');
     try {
-      const { idToken, name } = await socialLogin(provider, cfg!.social);
-      const { user } = await adminApi.socialLogin(provider, idToken, name, { acceptedTerms: true, termsVersion: BRAND.legalVersion });
-      onDone(user);
+      // The notice under the buttons says continuing accepts the terms; we record it once they are signed in.
+      localStorage.setItem('nw.pendingTerms', BRAND.legalVersion);
+      const me = await adminApi.socialLogin(provider); // web: leaves for Google/Apple and comes back signed in
+      if (me?.user) onDone(me.user);
     } catch (e) {
       const msg = e instanceof Error ? e.message : '';
       if (!/cancel/i.test(msg)) setError(msg || 'Sign-in failed. Please try again.');
@@ -114,7 +117,8 @@ function SocialButtons({ onDone, onNavigate }: { onDone: (u: AdminUser) => void;
     setBusy(true);
     setError('');
     try {
-      onDone((await adminApi.demoLogin(pin)).user);
+      const me = await adminApi.demoLogin(pin);
+      if (me.user) onDone(me.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Incorrect PIN.');
     } finally {
@@ -124,17 +128,17 @@ function SocialButtons({ onDone, onNavigate }: { onDone: (u: AdminUser) => void;
 
   return (
     <div className="space-y-2">
-      {cfg.social.apple && (
+      {cfg.apple && (
         <button type="button" disabled={busy} onClick={() => go('apple')} className="btn w-full border-ink bg-ink text-white">
            Continue with Apple
         </button>
       )}
-      {cfg.social.google && (
+      {cfg.google && (
         <button type="button" disabled={busy} onClick={() => go('google')} className="btn-outline w-full">
           <span className="font-bold text-[#4285F4]">G</span> Continue with Google
         </button>
       )}
-      {(cfg.social.apple || cfg.social.google) && (
+      {(cfg.apple || cfg.google) && (
         <p className="text-center text-[12px] leading-snug text-steel">
           By continuing you accept the{' '}
           <button type="button" className="underline" onClick={() => onNavigate('terms')}>Terms of Use</button> and{' '}
@@ -210,7 +214,7 @@ function SignIn({ onDone, onCreate, onBack }: { onDone: (u: AdminUser) => void; 
     setError('');
     try {
       const { user } = await adminApi.login(email, password);
-      onDone(user);
+      if (user) onDone(user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed.');
     } finally {
@@ -244,8 +248,9 @@ function SignIn({ onDone, onCreate, onBack }: { onDone: (u: AdminUser) => void; 
   );
 }
 
-function CreateAccount({ onDone, onBack, onNavigate }: { onDone: () => void; onBack: () => void; onNavigate: (t: TabId) => void }) {
+function CreateAccount({ onSignedIn, onDone, onBack, onNavigate }: { onSignedIn: (u: AdminUser) => void; onDone: () => void; onBack: () => void; onNavigate: (t: TabId) => void }) {
   const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
@@ -257,6 +262,10 @@ function CreateAccount({ onDone, onBack, onNavigate }: { onDone: () => void; onB
       setError('Enter your name and a valid email address.');
       return;
     }
+    if (password.length < 10) {
+      setError('Use a password of at least 10 characters.');
+      return;
+    }
     if (!agreed) {
       setError('Please accept the Terms of Use and Privacy Policy to continue.');
       return;
@@ -264,7 +273,15 @@ function CreateAccount({ onDone, onBack, onNavigate }: { onDone: () => void; onB
     setBusy(true);
     setError('');
     try {
-      await adminApi.signup(name.trim(), email.trim(), BRAND.legalVersion);
+      // Recorded as soon as the person is signed in (now, or after they open the confirmation email).
+      localStorage.setItem('nw.pendingTerms', BRAND.legalVersion);
+      const r = await adminApi.signup(name.trim(), email.trim(), password);
+      if (r.signedIn) {
+        await adminApi.acceptTerms(BRAND.legalVersion);
+        localStorage.removeItem('nw.pendingTerms');
+        const me = await adminApi.me();
+        if (me.user) return onSignedIn(me.user);
+      }
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create the account.');
@@ -275,7 +292,6 @@ function CreateAccount({ onDone, onBack, onNavigate }: { onDone: () => void; onB
 
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-4" noValidate>
-      <p className="text-[15px] leading-snug text-steel">We’ll email you a link to set your password. No password is needed to start.</p>
       <label className="block">
         <span className="label">Full name</span>
         <input className="field mt-1" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -283,6 +299,10 @@ function CreateAccount({ onDone, onBack, onNavigate }: { onDone: () => void; onB
       <label className="block">
         <span className="label">Email</span>
         <input className="field mt-1" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <label className="block">
+        <span className="label">Password (10+ characters)</span>
+        <input className="field mt-1" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
       <label className="flex items-start gap-3 text-[15px] leading-snug text-ink">
         <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-forest" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
@@ -300,24 +320,18 @@ function CreateAccount({ onDone, onBack, onNavigate }: { onDone: () => void; onB
       </label>
       <ErrorList error={error} />
       <button type="submit" className="btn-primary w-full" disabled={busy}>
-        {busy ? 'Sending…' : 'Email Me a Link'}
+        {busy ? 'Creating…' : 'Create Account'}
       </button>
       <BackLink onBack={onBack} />
     </form>
   );
 }
 
-function Setup({ token, onDone, onBack }: { token: string; onDone: (u: AdminUser) => void; onBack: () => void }) {
-  const [info, setInfo] = useState<{ email: string; name: string } | null>(null);
-  const [invalid, setInvalid] = useState('');
+function Setup({ onDone, onBack }: { onDone: (u: AdminUser) => void; onBack: () => void }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    adminApi.inviteInfo(token).then(setInfo).catch((e) => setInvalid(e instanceof Error ? e.message : 'Invalid link.'));
-  }, [token]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -326,36 +340,17 @@ function Setup({ token, onDone, onBack }: { token: string; onDone: (u: AdminUser
     setBusy(true);
     setError('');
     try {
-      const { user } = await adminApi.setup(token, password);
-      onDone(user);
+      const { user } = await adminApi.setPassword(password);
+      if (user) onDone(user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not set password.');
+      setError(err instanceof Error ? err.message : 'Could not set the password.');
     } finally {
       setBusy(false);
     }
   }
 
-  if (invalid) {
-    return (
-      <>
-        <Notice tone="rust" title="LINK INVALID OR EXPIRED">
-          {invalid} Create an account again to get a new link.
-        </Notice>
-        <button type="button" className="btn-outline w-full" onClick={onBack}>
-          Back
-        </button>
-      </>
-    );
-  }
-  if (!info) return <p className="font-mono text-[13px] text-steel">CHECKING LINK…</p>;
-
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-4" noValidate>
-      <div className="card p-3">
-        <p className="label">Account</p>
-        <p className="mt-0.5 font-semibold text-ink">{info.name}</p>
-        <p className="break-all font-mono text-[13px] text-steel">{info.email}</p>
-      </div>
       <label className="block">
         <span className="label">New password (10+ characters)</span>
         <input className="field mt-1" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -366,9 +361,35 @@ function Setup({ token, onDone, onBack }: { token: string; onDone: (u: AdminUser
       </label>
       <ErrorList error={error} />
       <button type="submit" className="btn-primary w-full" disabled={busy}>
-        {busy ? 'Activating…' : 'Set Password & Sign In'}
+        {busy ? 'Saving…' : 'Save Password & Sign In'}
       </button>
+      <BackLink onBack={onBack} />
     </form>
+  );
+}
+
+/** Shown over the app when someone signed in (for example with Google) but has not accepted the current terms yet. */
+export function TermsPrompt({ onAccept, onDecline, onNavigate }: { onAccept: () => Promise<void>; onDecline: () => void; onNavigate: (t: TabId) => void }) {
+  const [agreed, setAgreed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4" role="dialog" aria-modal="true" aria-label="Accept the terms">
+      <div className="card w-full max-w-sm space-y-3 p-4">
+        <p className="text-[17px] font-semibold text-forest">One last step</p>
+        <label className="flex items-start gap-3 text-[15px] leading-snug text-ink">
+          <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-forest" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          <span>
+            I am 13 or older (under 18 with a parent’s permission) and accept the{' '}
+            <button type="button" className="font-medium text-forest underline" onClick={() => onNavigate('terms')}>Terms of Use</button> and{' '}
+            <button type="button" className="font-medium text-forest underline" onClick={() => onNavigate('privacy')}>Privacy Policy</button>.
+          </span>
+        </label>
+        <button type="button" className="btn-primary w-full" disabled={!agreed || busy} onClick={async () => { setBusy(true); try { await onAccept(); } finally { setBusy(false); } }}>
+          Continue
+        </button>
+        <button type="button" className="btn-outline w-full" onClick={onDecline}>Sign out</button>
+      </div>
+    </div>
   );
 }
 

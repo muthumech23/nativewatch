@@ -1,5 +1,6 @@
-import { apiInit, setSessionToken } from '../lib/native';
-import type { SocialConfig } from '../lib/social';
+import { apiInit, isNative } from '../lib/native';
+import { nativeSocialLogin } from '../lib/social';
+import { supabase } from '../lib/supabase';
 /**
  * Client for the NativeWatch server (server/index.js). Accounts, sign-in, saved scans, the invasive plant list,
  * API keys and the activity log live on the server; when it is not reachable (for example in a static preview)
@@ -160,12 +161,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError('Can’t reach the NativeWatch server. Check your connection.', 0);
   }
-  const data = (await res.json().catch(() => ({}))) as { error?: string; sessionToken?: string } & T;
+  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
   if (!res.ok) throw new ApiError(data.error || `Request failed (${res.status})`, res.status);
-  // Native app: keep the session token the server hands back at sign-in; drop it at sign-out.
-  if (data.sessionToken) setSessionToken(data.sessionToken);
-  if (path === '/api/auth/logout') setSessionToken(null);
   return data;
+}
+
+function needSupabase() {
+  if (!supabase) throw new ApiError('Sign-in is not set up in this copy of the app.', 0);
+  return supabase;
 }
 
 let healthPromise: Promise<boolean> | null = null;
@@ -192,23 +195,73 @@ export function serverAvailable(): Promise<boolean> {
 
 export const adminApi = {
   config: () =>
-    request<{ plantnet: { active: boolean; source: 'admin' | 'env' | 'none' }; guest: { perDay: number; remaining: number }; social: SocialConfig; demoPin: boolean }>('GET', '/api/config'),
-  socialLogin: (provider: 'google' | 'apple', idToken: string, name: string, terms: { acceptedTerms: boolean; termsVersion: string }) =>
-    request<{ user: AdminUser }>('POST', '/api/auth/social', { provider, idToken, name, ...terms }),
-  demoLogin: (pin: string) => request<{ user: AdminUser }>('POST', '/api/auth/demo', { pin }),
-  deleteAccount: (b: { password?: string; confirm?: string }) => request<{ ok: true }>('DELETE', '/api/auth/account', b),
+    request<{ plantnet: { active: boolean; source: 'admin' | 'env' | 'none' }; guest: { perDay: number; remaining: number }; demoPin: boolean }>('GET', '/api/config'),
   usage: () => request<AppUsage>('GET', '/api/admin/usage'),
-  forgotPassword: (email: string) => request<{ ok: true }>('POST', '/api/auth/forgot', { email }),
-  me: () => request<{ user: AdminUser | null }>('GET', '/api/auth/me'),
-  login: (email: string, password: string) => request<{ user: AdminUser }>('POST', '/api/auth/login', { email, password }),
-  logout: () => request<{ ok: true }>('POST', '/api/auth/logout'),
-  signup: (name: string, email: string, termsVersion: string) =>
-    request<{ ok: true }>('POST', '/api/auth/signup', { name, email, acceptedTerms: true, termsVersion }),
-  inviteInfo: (token: string) => request<{ email: string; name: string; role: Role }>('GET', `/api/auth/invite?token=${encodeURIComponent(token)}`),
-  setup: (token: string, password: string) => request<{ user: AdminUser }>('POST', '/api/auth/setup', { token, password }),
-  changePassword: (current: string, next: string) => request<{ ok: true }>('POST', '/api/auth/password', { current, next }),
   contact: (m: { name: string; email: string; subject: string; message: string; website?: string }) =>
     request<{ ok: true }>('POST', '/api/contact', m),
+
+  // ---- Accounts: Supabase Auth does the sign-in; the server keeps our profile for each person ----
+  me: () => request<{ user: AdminUser | null; needsTerms?: boolean }>('GET', '/api/auth/me'),
+  acceptTerms: (version: string) => request<{ ok: true }>('POST', '/api/auth/terms', { accepted: true, version }),
+  login: async (email: string, password: string) => {
+    const sb = needSupabase();
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) throw new ApiError(/confirm/i.test(error.message) ? 'Confirm your email first: open the link we sent you.' : 'Email or password is incorrect.', 400);
+    return adminApi.me();
+  },
+  /** Returns signedIn=false when Supabase wants the email confirmed first. */
+  signup: async (name: string, email: string, password: string) => {
+    const sb = needSupabase();
+    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: window.location.origin } });
+    if (error) throw new ApiError(error.message, 400);
+    return { signedIn: !!data.session };
+  },
+  forgotPassword: async (email: string) => {
+    const { error } = await needSupabase().auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+    if (error) throw new ApiError('Could not send the email. Try again in a minute.', 400);
+  },
+  /** After a reset link: set the new password (the link already signed the person in). */
+  setPassword: async (password: string) => {
+    const { error } = await needSupabase().auth.updateUser({ password });
+    if (error) throw new ApiError(error.message, 400);
+    return adminApi.me();
+  },
+  changePassword: async (current: string, next: string) => {
+    const sb = needSupabase();
+    const { data } = await sb.auth.getUser();
+    const email = data.user?.email;
+    if (!email) throw new ApiError('Sign in first.', 401);
+    const check = await sb.auth.signInWithPassword({ email, password: current });
+    if (check.error) throw new ApiError('Current password is incorrect.', 400);
+    const { error } = await sb.auth.updateUser({ password: next });
+    if (error) throw new ApiError(error.message, 400);
+  },
+  /** Native app: the phone's Google/Apple sheet, then Supabase. Web: Supabase's redirect (the page reloads on return). */
+  socialLogin: async (provider: 'google' | 'apple') => {
+    const sb = needSupabase();
+    if (isNative()) {
+      const { idToken } = await nativeSocialLogin(provider);
+      const { error } = await sb.auth.signInWithIdToken({ provider, token: idToken });
+      if (error) throw new ApiError('Could not sign you in. Please try again.', 400);
+      return adminApi.me();
+    }
+    const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin } });
+    if (error) throw new ApiError('Could not start sign-in. Please try again.', 400);
+    return null;
+  },
+  demoLogin: async (pin: string) => {
+    const r = await request<{ session: { access_token: string; refresh_token: string } }>('POST', '/api/auth/demo', { pin });
+    const { error } = await needSupabase().auth.setSession(r.session);
+    if (error) throw new ApiError('Could not start the demo session.', 400);
+    return adminApi.me();
+  },
+  logout: async () => {
+    await supabase?.auth.signOut();
+  },
+  deleteAccount: async (b: { confirm: string }) => {
+    await request<{ ok: true }>('DELETE', '/api/auth/account', b);
+    await supabase?.auth.signOut();
+  },
 
   keys: () => request<{ keys: ManagedKey[]; envFallback: boolean }>('GET', '/api/admin/keys'),
   addKey: (k: { label: string; value: string; activate: boolean }) => request<{ ok: true }>('POST', '/api/admin/keys', { provider: 'plantnet', ...k }),

@@ -273,7 +273,7 @@ Before go-live, confirm:
 - [ ] `NODE_ENV=production` is set.
 - [ ] `KEY_ENCRYPTION_SECRET` is a fresh 32+ character random value, stored in the secrets manager and in a backup.
 - [ ] `OWNER_EMAIL` is set explicitly to an address you control (do not rely on the default).
-- [ ] `OWNER_PASSWORD` has been removed from the environment after first boot.
+- [ ] (old) `OWNER_PASSWORD` has been removed from the environment after first boot.
 - [ ] The site is only reachable over HTTPS; port 8787 is not exposed publicly.
 - [ ] The reverse proxy sets `X-Forwarded-For` for exactly one hop (section 5).
 - [ ] `.env` is `chmod 600`, owned by the service user, and not in version control.
