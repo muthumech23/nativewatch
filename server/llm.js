@@ -5,23 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
 import { db, now } from './db.js';
 
-db.exec(`
-CREATE TABLE IF NOT EXISTS llm_usage (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  at TEXT NOT NULL,
-  month TEXT NOT NULL,
-  model TEXT NOT NULL,
-  input_tokens INTEGER NOT NULL,
-  output_tokens INTEGER NOT NULL,
-  usd REAL NOT NULL,
-  species TEXT
-);
-CREATE TABLE IF NOT EXISTS llm_drafts (
-  species_key TEXT PRIMARY KEY,
-  draft TEXT NOT NULL,
-  created_at TEXT NOT NULL
-);
-`);
+// Tables llm_usage and llm_drafts live in supabase/migrations/0001_init.sql.
 
 // Claude Haiku 5.5 list price per million tokens (prompts up to 100K tokens).
 const PRICE = { in: 0.1, out: 0.5 };
@@ -29,8 +13,8 @@ const month = () => new Date().toISOString().slice(0, 7);
 
 export const llmEnabled = () => Boolean(config.anthropicKey);
 
-export function llmSpend() {
-  const row = db.prepare('SELECT COALESCE(SUM(usd), 0) AS usd, COUNT(*) AS calls FROM llm_usage WHERE month = ?').get(month());
+export async function llmSpend() {
+  const row = await db.prepare('SELECT COALESCE(SUM(usd), 0) AS usd, COUNT(*) AS calls FROM llm_usage WHERE month = ?').get(month());
   return { enabled: llmEnabled(), model: config.llmModel, month: month(), usd: Number(row.usd.toFixed(4)), calls: row.calls, cap: config.llmMonthlyUsdCap };
 }
 
@@ -66,10 +50,10 @@ export async function draftSpecies({ scientificName, commonName, county, force =
   if (!llmEnabled()) throw new LlmError('AI drafting is off. Set ANTHROPIC_API_KEY on the server to turn it on.', 503);
   const key = scientificName.trim().toLowerCase().replace(/\s+/g, ' ');
   if (!force) {
-    const hit = db.prepare('SELECT draft FROM llm_drafts WHERE species_key = ?').get(key);
-    if (hit) return { draft: JSON.parse(hit.draft), cached: true, spend: llmSpend() };
+    const hit = await db.prepare('SELECT draft FROM llm_drafts WHERE species_key = ?').get(key);
+    if (hit) return { draft: JSON.parse(hit.draft), cached: true, spend: await llmSpend() };
   }
-  const spend = llmSpend();
+  const spend = await llmSpend();
   if (spend.usd >= spend.cap) throw new LlmError(`The monthly AI budget ($${spend.cap}) is used up. It resets next month, or raise LLM_MONTHLY_USD_CAP.`, 429);
 
   const client = new Anthropic({ apiKey: config.anthropicKey, timeout: 60_000, maxRetries: 1 });
@@ -88,7 +72,7 @@ export async function draftSpecies({ scientificName, commonName, county, force =
     throw new LlmError('The AI service could not be reached. Try again.', 502);
   }
   const usd = (res.usage.input_tokens * PRICE.in + res.usage.output_tokens * PRICE.out) / 1e6;
-  db.prepare('INSERT INTO llm_usage (at, month, model, input_tokens, output_tokens, usd, species) VALUES (?,?,?,?,?,?,?)').run(
+  await db.prepare('INSERT INTO llm_usage (at, month, model, input_tokens, output_tokens, usd, species) VALUES (?,?,?,?,?,?,?)').run(
     now(), month(), config.llmModel, res.usage.input_tokens, res.usage.output_tokens, usd, scientificName,
   );
   if (res.stop_reason === 'refusal') throw new LlmError('The AI declined to draft this one. Write it by hand.', 422);
@@ -99,6 +83,6 @@ export async function draftSpecies({ scientificName, commonName, county, force =
   } catch {
     throw new LlmError('The AI reply was cut off. Try again.', 502);
   }
-  db.prepare('INSERT OR REPLACE INTO llm_drafts (species_key, draft, created_at) VALUES (?,?,?)').run(key, JSON.stringify(draft), now());
-  return { draft, cached: false, spend: llmSpend() };
+  await db.prepare('INSERT INTO llm_drafts (species_key, draft, created_at) VALUES (?,?,?) ON CONFLICT (species_key) DO UPDATE SET draft = EXCLUDED.draft, created_at = EXCLUDED.created_at').run(key, JSON.stringify(draft), now());
+  return { draft, cached: false, spend: await llmSpend() };
 }

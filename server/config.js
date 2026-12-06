@@ -42,10 +42,9 @@ export const config = {
   port: Number(env.PORT || 8787),
   appUrl: (env.APP_URL || `http://localhost:${env.PORT || 8787}`).replace(/\/$/, ''),
   dataDir: DATA_DIR,
-  dbFile: path.join(DATA_DIR, 'ir96.sqlite'),
   distDir: path.resolve(env.DIST_DIR || 'dist'),
 
-  /** The owner account. Always an admin. */
+  /** The owner account (signs up like anyone else, then has full admin access because the address matches). */
   ownerEmail: loadOwnerEmail(),
   ownerName: env.OWNER_NAME || 'NativeWatch Owner',
   /**
@@ -58,8 +57,6 @@ export const config = {
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean),
   ),
-  /** Optional: set once to give the owner a password on first boot. Otherwise a setup link is emailed. */
-  ownerInitialPassword: env.OWNER_PASSWORD || '',
 
   encryptionSecret: loadEncryptionSecret(),
   /** Fallback Pl@ntNet key used when no admin-managed key is active. */
@@ -91,17 +88,20 @@ export const config = {
     ...(env.CORS_ORIGINS || '').split(/[\s,]+/).filter(Boolean),
   ]),
 
-  /** Google and Apple sign-in. Comma-separated client ids (web, iOS, Android) the ID tokens may be issued for. */
-  googleClientIds: new Set((env.GOOGLE_CLIENT_IDS || '').split(/[\s,]+/).filter(Boolean)),
-  appleClientIds: new Set((env.APPLE_CLIENT_IDS || '').split(/[\s,]+/).filter(Boolean)),
+  /**
+   * Supabase: the database (DATABASE_URL) and sign-in. The app gets the URL and anon key at build time; the server
+   * verifies the access tokens people send and uses the service role key only for admin actions (delete a user, demo login).
+   */
+  databaseUrl: env.DATABASE_URL || '',
+  supabaseUrl: (env.SUPABASE_URL || '').replace(/\/$/, ''),
+  supabaseAnonKey: env.SUPABASE_ANON_KEY || '',
+  supabaseServiceKey: env.SUPABASE_SERVICE_ROLE_KEY || '',
+  /** Optional: the project's legacy HS256 JWT secret. Without it, tokens are verified against the project's published signing keys. */
+  supabaseJwtSecret: env.SUPABASE_JWT_SECRET || '',
 
   /** Sponsor-demo shortcut: a PIN that signs in as a short-lived demo admin. Off unless DEMO_PIN_ENABLED=true. */
   demoPinEnabled: env.DEMO_PIN_ENABLED === 'true' && (env.DEMO_PIN || '').length >= 6,
   demoPin: env.DEMO_PIN || '',
   demoEmail: (env.DEMO_ADMIN_EMAIL || 'demo-admin@nativewatch.invalid').trim().toLowerCase(),
   demoSessionHours: 2,
-
-  sessionDays: 14,
-  inviteHours: 72,
-  cookieName: 'ir96_session',
 };

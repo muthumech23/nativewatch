@@ -10,7 +10,7 @@ before(async () => {
     res.end(JSON.stringify({ results: [{ score: 0.93, species: { scientificNameWithoutAuthor: 'Rhamnus cathartica L.', commonNames: ['Common buckthorn'] } }] }));
   });
   await new Promise((r) => fake.listen(0, '127.0.0.1', r));
-  srv = await startServer({ OWNER_PASSWORD: 'Correct-Horse-9', PLANTNET_API_KEY: 'k', PLANTNET_TEST_ENDPOINT: `http://127.0.0.1:${fake.address().port}` });
+  srv = await startServer({ PLANTNET_API_KEY: 'k', PLANTNET_TEST_ENDPOINT: `http://127.0.0.1:${fake.address().port}` });
 });
 after(() => {
   srv?.stop();
@@ -39,10 +39,9 @@ test('Lake and Cook County lists are served, with native plants and the learning
 });
 
 async function admin() {
-  const r = await fetch(`${srv.url}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ir96': '1', 'x-client': 'native' }, body: JSON.stringify({ email: 'owner@test.example', password: 'Correct-Horse-9' }) });
-  const { sessionToken } = await r.json();
+  const auth = srv.as('owner@test.example');
   return (path, method = 'GET', body) =>
-    fetch(`${srv.url}${path}`, { method, headers: { 'content-type': 'application/json', 'x-ir96': '1', authorization: `Bearer ${sessionToken}` }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${srv.url}${path}`, { method, headers: { 'content-type': 'application/json', 'x-ir96': '1', ...auth }, body: body ? JSON.stringify(body) : undefined });
 }
 
 test('an admin can add a species to one county only, with the new fields', async () => {
@@ -70,11 +69,23 @@ test('an admin can add and change a native plant', async () => {
 });
 
 test('a member scan is checked against the chosen county list and saved with it', async () => {
-  const api = await admin();
-  const r = await fetch(`${srv.url}/api/identify?county=cook-il&lat=41.9&lng=-87.7`, { method: 'POST', headers: { 'content-type': 'image/jpeg', 'x-ir96': '1', authorization: (await (async () => `Bearer ${await (await fetch(`${srv.url}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ir96': '1', 'x-client': 'native' }, body: JSON.stringify({ email: 'owner@test.example', password: 'Correct-Horse-9' }) })).json().then((j) => j.sessionToken)}`)()) }, body: Buffer.from('img') });
+  const r = await fetch(`${srv.url}/api/identify?county=cook-il&lat=41.9&lng=-87.7`, {
+    method: 'POST',
+    headers: { 'content-type': 'image/jpeg', 'x-ir96': '1', ...srv.as('owner@test.example') },
+    body: Buffer.from('img'),
+  });
   assert.equal(r.status, 200);
   const data = await r.json();
   assert.equal(data.saved.registryStatus, 'invasive');
   assert.equal(data.saved.speciesId, 'cook-il-rhamnus-cathartica');
-  void api;
+});
+
+test('a species saved as a draft is hidden from the public until approved', async () => {
+  const api = await admin();
+  const body = { scientificName: 'Pueraria montana', commonName: 'Kudzu', tier: 1, contentStatus: 'draft' };
+  const { species } = await (await api('/api/admin/species?county=lake-il', 'POST', body)).json();
+  const has = async () => (await get('/api/registry?county=lake-il')).invasives.some((s) => s.scientificName === 'Pueraria montana');
+  assert.equal(await has(), false);
+  await api(`/api/admin/species/${species.id}`, 'PUT', { ...body, contentStatus: 'approved' });
+  assert.equal(await has(), true);
 });

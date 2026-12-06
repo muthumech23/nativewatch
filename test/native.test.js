@@ -4,59 +4,61 @@ import { startServer, post } from './helpers.js';
 
 let srv;
 before(async () => {
-  srv = await startServer({ OWNER_PASSWORD: 'Correct-Horse-9' });
+  srv = await startServer({ DEMO_PIN_ENABLED: 'true', DEMO_PIN: '246810' });
 });
 after(() => srv?.stop());
 
+const get = (p, headers = {}) => fetch(`${srv.url}${p}`, { headers }).then((r) => r.json());
+
 test('CORS preflight allows the iOS app origin and refuses unknown origins', async () => {
-  const ok = await fetch(`${srv.url}/api/auth/login`, { method: 'OPTIONS', headers: { origin: 'capacitor://localhost', 'access-control-request-method': 'POST' } });
+  const ok = await fetch(`${srv.url}/api/auth/me`, { method: 'OPTIONS', headers: { origin: 'capacitor://localhost', 'access-control-request-method': 'GET' } });
   assert.equal(ok.status, 204);
   assert.equal(ok.headers.get('access-control-allow-origin'), 'capacitor://localhost');
-  const bad = await fetch(`${srv.url}/api/auth/login`, { method: 'OPTIONS', headers: { origin: 'https://evil.example' } });
+  const bad = await fetch(`${srv.url}/api/auth/me`, { method: 'OPTIONS', headers: { origin: 'https://evil.example' } });
   assert.equal(bad.headers.get('access-control-allow-origin'), null);
 });
 
-test('native sign-in returns a session token that works as a Bearer header', async () => {
-  const r = await fetch(`${srv.url}/api/auth/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-ir96': '1', 'x-client': 'native' },
-    body: JSON.stringify({ email: 'owner@test.example', password: 'Correct-Horse-9' }),
-  });
-  assert.equal(r.status, 200);
-  const { sessionToken } = await r.json();
-  assert.ok(sessionToken);
-  const me = await (await fetch(`${srv.url}/api/auth/me`, { headers: { authorization: `Bearer ${sessionToken}` } })).json();
-  assert.equal(me.user.email, 'owner@test.example');
-  // Logging out with the token ends the session.
-  await fetch(`${srv.url}/api/auth/logout`, { method: 'POST', headers: { 'x-ir96': '1', authorization: `Bearer ${sessionToken}` } });
-  const after = await (await fetch(`${srv.url}/api/auth/me`, { headers: { authorization: `Bearer ${sessionToken}` } })).json();
-  assert.equal(after.user, null);
-});
-
-test('web sign-in does not expose the session token in the body', async () => {
-  const r = await post(`${srv.url}/api/auth/login`, { email: 'owner@test.example', password: 'Correct-Horse-9' });
-  assert.equal((await r.json()).sessionToken, undefined);
-});
-
 test('health reports the service name the app checks for', async () => {
-  assert.equal((await (await fetch(`${srv.url}/api/health`)).json()).service, 'nativewatch');
+  assert.equal((await get('/api/health')).service, 'nativewatch');
 });
 
-test('forgot-password answers the same for unknown and known emails', async () => {
-  const a = await post(`${srv.url}/api/auth/forgot`, { email: 'nobody@test.example' });
-  const b = await post(`${srv.url}/api/auth/forgot`, { email: 'owner@test.example' });
-  assert.equal(a.status, 202);
-  assert.equal(b.status, 202);
+test('a Supabase token signs a person in, and terms acceptance is recorded once', async () => {
+  const h = srv.as('sam@test.example', { name: 'Sam' });
+  const me = await get('/api/auth/me', h);
+  assert.equal(me.user.email, 'sam@test.example');
+  assert.equal(me.user.name, 'Sam');
+  assert.equal(me.user.role, 'member');
+  assert.equal(me.needsTerms, true);
+  assert.equal((await post(`${srv.url}/api/auth/terms`, { accepted: false }, h)).status, 400);
+  assert.equal((await post(`${srv.url}/api/auth/terms`, { accepted: true, version: 'test' }, h)).status, 200);
+  assert.equal((await get('/api/auth/me', h)).needsTerms, false);
 });
 
-test('changing the password signs out other sessions', async () => {
-  const login = async () =>
-    (await (await fetch(`${srv.url}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ir96': '1', 'x-client': 'native' }, body: JSON.stringify({ email: 'owner@test.example', password: 'Correct-Horse-9' }) })).json()).sessionToken;
-  const t1 = await login();
-  const t2 = await login();
-  const r = await fetch(`${srv.url}/api/auth/password`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ir96': '1', authorization: `Bearer ${t1}` }, body: JSON.stringify({ current: 'Correct-Horse-9', next: 'Another-Horse-77' }) });
+test('no token, or a token signed with the wrong key, is signed out', async () => {
+  assert.equal((await get('/api/auth/me')).user, null);
+  const bad = srv.as('x@test.example').authorization.slice(0, -3) + 'abc';
+  assert.equal((await get('/api/auth/me', { authorization: bad })).user, null);
+});
+
+test('only the owner and listed admins reach admin tools', async () => {
+  assert.equal((await fetch(`${srv.url}/api/admin/usage`, { headers: srv.as('sam@test.example') })).status, 403);
+  assert.equal((await fetch(`${srv.url}/api/admin/usage`, { headers: srv.as('owner@test.example') })).status, 200);
+  assert.equal((await fetch(`${srv.url}/api/admin/usage`, { headers: { ...srv.as('owner@test.example'), 'x-client': 'native' } })).status, 403);
+});
+
+test('the demo PIN returns a working admin session, and a wrong PIN does not', async () => {
+  assert.equal((await post(`${srv.url}/api/auth/demo`, { pin: '000000' })).status, 401);
+  const r = await post(`${srv.url}/api/auth/demo`, { pin: '246810' });
   assert.equal(r.status, 200);
-  const me = (t) => fetch(`${srv.url}/api/auth/me`, { headers: { authorization: `Bearer ${t}` } }).then((x) => x.json());
-  assert.ok((await me(t1)).user);
-  assert.equal((await me(t2)).user, null);
+  const { session } = await r.json();
+  const me = await get('/api/auth/me', { authorization: `Bearer ${session.access_token}` });
+  assert.equal(me.user.role, 'admin');
+});
+
+test('deleting an account needs the typed word and removes the profile', async () => {
+  const h = srv.as('gone@test.example', { name: 'Gone' });
+  await get('/api/auth/me', h);
+  const del = (body) => fetch(`${srv.url}/api/auth/account`, { method: 'DELETE', headers: { 'content-type': 'application/json', 'x-ir96': '1', ...h }, body: JSON.stringify(body) });
+  assert.equal((await del({})).status, 400);
+  assert.equal((await del({ confirm: 'DELETE' })).status, 200);
 });

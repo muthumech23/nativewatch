@@ -20,23 +20,20 @@ export const emailConfigured = () => Boolean(transport);
  * message is printed to the server console instead — useful in development.
  */
 export async function sendMail({ to, subject, text, replyTo }) {
-  const row = db
-    .prepare('INSERT INTO outbox (at, to_addr, subject, body) VALUES (?,?,?,?)')
-    .run(now(), to, subject, text);
-  const id = row.lastInsertRowid;
+  const { id } = await db.prepare('INSERT INTO outbox (at, to_addr, subject, body) VALUES (?,?,?,?) RETURNING id').get(now(), to, subject, text);
 
   if (!transport) {
     console.log(`\n[mail:console] To: ${to}\nSubject: ${subject}\n${text}\n`);
-    db.prepare('UPDATE outbox SET error = ? WHERE id = ?').run('SMTP not configured — printed to server console', id);
+    await db.prepare('UPDATE outbox SET error = ? WHERE id = ?').run('SMTP not configured — printed to server console', id);
     return { delivered: false };
   }
   try {
     await transport.sendMail({ from: config.smtp.from, to, subject, text, ...(replyTo ? { replyTo } : {}) });
-    db.prepare('UPDATE outbox SET delivered = 1 WHERE id = ?').run(id);
+    await db.prepare('UPDATE outbox SET delivered = 1 WHERE id = ?').run(id);
     return { delivered: true };
   } catch (err) {
     console.error('[mail] delivery failed:', err.message);
-    db.prepare('UPDATE outbox SET error = ? WHERE id = ?').run(String(err.message).slice(0, 500), id);
+    await db.prepare('UPDATE outbox SET error = ? WHERE id = ?').run(String(err.message).slice(0, 500), id);
     return { delivered: false };
   }
 }
