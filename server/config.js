@@ -65,6 +65,12 @@ export const config = {
   /** Fallback Pl@ntNet key used when no admin-managed key is active. */
   envPlantnetKey: (env.PLANTNET_API_KEY || env.VITE_PLANTNET_API_KEY || '').trim(),
 
+  /** Optional: lets admins draft species details with Claude. Drafts are never public until an admin approves them. */
+  anthropicKey: (env.ANTHROPIC_API_KEY || '').trim(),
+  llmModel: env.LLM_MODEL || 'claude-haiku-5-5',
+  /** Hard stop for the calendar month, in US dollars. */
+  llmMonthlyUsdCap: Number(env.LLM_MONTHLY_USD_CAP || 5),
+
   smtp: {
     host: env.SMTP_HOST || '',
     port: Number(env.SMTP_PORT || 587),

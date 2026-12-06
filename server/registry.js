@@ -138,7 +138,9 @@ export function listSpecies({ county = DEFAULT_COUNTY, includeInactive = false }
   const rows = db
     .prepare(`SELECT * FROM invasive_species WHERE county_id = ? ${includeInactive ? '' : 'AND active = 1'} ORDER BY tier, common_name`)
     .all(county);
-  return rows.map(rowToEntry);
+  const all = rows.map(rowToEntry);
+  // Drafts (for example AI-drafted text) stay hidden from the public until an admin approves them.
+  return includeInactive ? all : all.filter((e) => e.contentStatus !== 'draft');
 }
 
 /** Changes whenever an admin edits a list. */

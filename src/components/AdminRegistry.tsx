@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pager } from './Pager';
 import { chunk } from '../lib/chunk';
 import { TIER_LABEL, useRegistry } from '../data/lakeCountyDatabase';
-import { adminApi, type ManagedNative, type ManagedSpecies, type NativeInput, type SavedScan, type SpeciesInput } from '../services/adminApi';
+import { adminApi, type LlmSpend, type ManagedNative, type ManagedSpecies, type NativeInput, type SavedScan, type SpeciesInput } from '../services/adminApi';
 import type { County } from '../types';
 import { Banner, ConfirmButton, SectionHead } from './AdminParts';
 import { SCREEN, errMsg, fmt, useLoad } from '../lib/adminHelpers';
@@ -245,6 +245,43 @@ function SpeciesForm({ draft: initial, county, onCancel, onSaved }: { draft: Dra
     }
   }
 
+  const [ai, setAi] = useState<{ busy: boolean; note: string; spend: LlmSpend | null }>({ busy: false, note: '', spend: null });
+  useLoad(() => adminApi.llm().then((spend) => setAi((a) => ({ ...a, spend }))), []);
+
+  async function draftWithAi(regenerate: boolean) {
+    if (!/^\S+ \S+/.test(d.scientificName.trim())) {
+      setError('Enter the scientific name (Genus species) on the first screen, then draft.');
+      return;
+    }
+    setError('');
+    setAi((a) => ({ ...a, busy: true, note: '' }));
+    try {
+      const r = await adminApi.draftSpecies({ scientificName: d.scientificName.trim(), commonName: d.commonName.trim(), county, regenerate });
+      const j = (v: string[] | undefined) => (v ?? []).join('\n');
+      setD((p) => ({
+        ...p,
+        family: r.draft.family || p.family,
+        habitat: r.draft.habitat ?? p.habitat,
+        origin: r.draft.origin ?? p.origin,
+        introduced: r.draft.introduced ?? p.introduced,
+        identification: r.draft.identification ?? p.identification,
+        bestTiming: r.draft.bestTiming ?? p.bestTiming,
+        spread: r.draft.spread ?? p.spread,
+        impact: j(r.draft.impact),
+        pros: j(r.draft.pros),
+        cons: j(r.draft.cons),
+        eradication: j(r.draft.eradication),
+        disposal: r.draft.disposal ?? p.disposal,
+        biodiversity: r.draft.biodiversity ?? p.biodiversity,
+        contentStatus: 'draft',
+      }));
+      setAi({ busy: false, spend: r.spend, note: `${r.cached ? 'Saved draft reused' : 'Draft written'}. Check each screen.` });
+    } catch (e) {
+      setAi((a) => ({ ...a, busy: false }));
+      setError(errMsg(e));
+    }
+  }
+
   async function remove() {
     if (!d.id) return;
     setBusy(true);
@@ -296,6 +333,27 @@ function SpeciesForm({ draft: initial, county, onCancel, onSaved }: { draft: Dra
           </button>
         ))}
       </div>
+    </div>,
+    <div key="ai" className={SCREEN}>
+      <SectionHead title="AI first draft" />
+      <p className="text-[15px] text-ink">
+        Claude drafts the details from the name and marks the entry <b>Draft (hidden)</b>. Nothing is public until you review it and set <b>Approved</b>.
+      </p>
+      <button type="button" className="btn-primary w-full" disabled={ai.busy || ai.spend?.enabled === false} onClick={() => draftWithAi(Boolean(ai.note))}>
+        {ai.busy ? 'Drafting…' : ai.note ? 'Write a new draft' : 'Draft details with AI'}
+      </button>
+      {ai.note && (
+        <p className="text-[14px] text-moss" role="status">
+          {ai.note} Tap the button again for a new draft.
+        </p>
+      )}
+      <p className="mt-auto font-mono text-[12px] text-steel">
+        {ai.spend
+          ? ai.spend.enabled
+            ? `${ai.spend.model} · $${ai.spend.usd.toFixed(3)} of $${ai.spend.cap} used in ${ai.spend.month}`
+            : 'AI drafting is off: the server has no ANTHROPIC_API_KEY.'
+          : ' '}
+      </p>
     </div>,
     <div key="id" className={SCREEN}>
       <Field label="Other scientific names (one per line)">{area('synonyms', 2)}</Field>

@@ -81,6 +81,20 @@ export interface SpeciesInput {
   contentStatus: 'draft' | 'approved';
 }
 
+export interface LlmSpend {
+  enabled: boolean;
+  model: string;
+  month: string;
+  usd: number;
+  calls: number;
+  cap: number;
+}
+
+/** What Claude drafts for a species: descriptive fields only, never tier, county or replacements. */
+export type SpeciesDraft = Partial<
+  Pick<SpeciesInput, 'family' | 'habitat' | 'origin' | 'introduced' | 'identification' | 'bestTiming' | 'spread' | 'impact' | 'pros' | 'cons' | 'eradication' | 'disposal' | 'biodiversity'>
+>;
+
 export interface ManagedNative extends NativePlant {
   active: boolean;
 }
@@ -212,6 +226,9 @@ export const adminApi = {
   species: (county: string) =>
     request<{ county: string; counties: County[]; revision: string; species: ManagedSpecies[] }>('GET', `/api/admin/species?county=${encodeURIComponent(county)}`),
   addSpecies: (county: string, s: SpeciesInput) => request<{ species: ManagedSpecies }>('POST', `/api/admin/species?county=${encodeURIComponent(county)}`, s),
+  llm: () => request<LlmSpend>('GET', '/api/admin/llm'),
+  draftSpecies: (b: { scientificName: string; commonName: string; county: string; regenerate?: boolean }) =>
+    request<{ draft: SpeciesDraft; cached: boolean; spend: LlmSpend }>('POST', '/api/admin/species/draft', b),
   natives: () => request<{ natives: ManagedNative[] }>('GET', '/api/admin/natives'),
   saveNative: (id: string | null, n: NativeInput) =>
     id ? request<{ native: ManagedNative }>('PUT', `/api/admin/natives/${encodeURIComponent(id)}`, n) : request<{ native: ManagedNative }>('POST', '/api/admin/natives', n),

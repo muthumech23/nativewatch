@@ -10,6 +10,7 @@ import { config } from './config.js';
 import { audit, db, newId, now } from './db.js';
 import { appUsage, checkScan, guestRemaining, limits, purgeOldCounters } from './quota.js';
 import { emailConfigured, sendMail, templates } from './mailer.js';
+import { draftSpecies, LlmError, llmSpend } from './llm.js';
 import {
   DEFAULT_COUNTY,
   listCounties,
@@ -746,6 +747,30 @@ function upsertSpecies(req, res, existing) {
 }
 
 app.post('/api/admin/species', express.json({ limit: '64kb' }), requireAdmin, (req, res) => upsertSpecies(req, res, null));
+
+// AI first draft for the species form. Nothing is saved here: the admin reviews, edits and saves it as a draft or approved.
+app.get('/api/admin/llm', requireAdmin, (_req, res) => res.json(llmSpend()));
+const draftLimit = rateLimiter({ windowMs: 60 * 1000, max: 6 });
+app.post('/api/admin/species/draft', express.json({ limit: '4kb' }), requireAdmin, async (req, res) => {
+  if (!draftLimit(req.user.id)) return res.status(429).json({ error: 'Slow down: wait a minute before drafting again.' });
+  const scientificName = clean(req.body?.scientificName, 120);
+  const commonName = clean(req.body?.commonName, 120);
+  if (!/^[A-Za-z×-]+ [a-z×-]+/.test(scientificName)) return res.status(400).json({ error: 'Enter the scientific name first (Genus species).' });
+  const county = listCounties({ includeInactive: true }).find((c) => c.id === resolveCounty(req.body?.county));
+  try {
+    const out = await draftSpecies({
+      scientificName,
+      commonName,
+      county: county ? `${county.name}, ${county.state}` : 'Illinois',
+      force: req.body?.regenerate === true,
+    });
+    if (!out.cached) audit(req.user, 'species.ai_draft', `${scientificName} ($${out.spend.usd} of $${out.spend.cap} this month)`);
+    return res.json(out);
+  } catch (e) {
+    if (e instanceof LlmError) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
+});
 
 app.put('/api/admin/species/:id', express.json({ limit: '64kb' }), requireAdmin, (req, res) => {
   const existing = db.prepare('SELECT * FROM invasive_species WHERE id = ?').get(req.params.id);

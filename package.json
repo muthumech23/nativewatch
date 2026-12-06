@@ -27,6 +27,7 @@
     "assets": "capacitor-assets generate --iconBackgroundColor '#4A6A32' --splashBackgroundColor '#4A6A32'"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@capacitor/app": "^9.0.2",
     "@capacitor/browser": "^9.0.2",
     "@capacitor/core": "^9.1.0",
