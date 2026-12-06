@@ -33,8 +33,8 @@ The project is a React + TypeScript + Tailwind web app with an Express + SQLite 
 | G8 | More info screen with safe removal steps, replacements, biodiversity | Partly. Data exists for removal and replacements; no "why natives help" content. |
 | G9 | Live LLM search to enrich species, stored for reuse | **Missing.** |
 | G10 | EDDMapS hand-off (in-app browser, app link, user's own photo) | Currently a local form + receipt. Nothing opens EDDMapS, and the original photo is discarded. |
-| G11 | App Store and Google Play builds | **Missing.** Web only. No Capacitor project. |
-| G12 | More counties later | **Not supported.** Schema has no county. |
+| G11 | App Store and Google Play builds | **Missing.** Web only. No native project, no device/emulator commands. Moved up to Phase 2. |
+| G12 | Multiple counties (Lake and Cook at launch) | **Not supported.** Schema has no county. Phase 4. |
 | G13 | Google Fonts, Pl@ntNet attribution, account deletion | Not handled. Account deletion is required by Apple. |
 | G14 | EDDMapS email thread | **Received.** Direct API submit is not viable; hand-off design in 2.4. |
 | G15 | "Powered by Pl@ntNet" logo | **Missing.** Required by Pl@ntNet's non-profit plan. |
@@ -134,40 +134,57 @@ Terms of Use and Privacy Policy as in-app pages, linked in the footer, sign-up a
 
 ## 3. Architecture and cost
 
+### 3.1 Native app decision (updated 2026-12-06)
+The app must ship as real iOS and Android apps, not only a website. Options:
+
+| Option | Reuse of today's ~6,000 lines | Effort | Verdict |
+|---|---|---|---|
+| **Capacitor** (native iOS/Android shell around the same React code, with native plugins) | ~95% | Days | **Chosen.** Real `.ipa`/`.aab`, native camera, GPS, in-app browser, Sign in with Apple, push later. |
+| React Native / Expo | ~20% (logic only; every screen and the Tailwind styling is rewritten) | Weeks, two UI codebases to keep | Better only for heavy animation or native-feeling lists. Not needed here, and too costly for a student team. |
+
+Capacitor apps are accepted by both stores when they use native features (App Store rule 4.2). We add the native camera, location, file save and in-app browser plugins, so the app is more than a website in a frame. If review ever rejects it, the same React code can move to React Native later.
+
+### 3.2 Native commands (added in Phase 2)
+`package.json` gets scripts to: build and sync web code into the native projects; run on the iOS Simulator; run on an Android emulator; run on a USB-connected iPhone or Android phone with live reload; open Xcode / Android Studio; and export a debug `.apk` (install on an Android phone) and a release `.aab` (Play Store). Exact names are in the README after Phase 2.
+
+This Mac already has Xcode 26.5, iOS simulators, CocoaPods and Android Studio with the SDK. Gaps to fix in Phase 2: `adb` is not on PATH, and system Java is 11 (Android builds need 17+; use the JDK bundled with Android Studio). A phone for device testing needs Developer Mode (iPhone) or USB debugging (Android).
+
+### 3.3 Stack and costs
 | Layer | Choice | Why |
 |---|---|---|
 | Web | Existing Vite build, served by Express | Already works |
-| Mobile | **Capacitor** wrapping the same React app, plus native camera, Geolocation, Browser, and Sign in with Apple plugins | One codebase; avoids Apple's 4.2 "web wrapper" rejection through native camera and location |
+| Mobile | **Capacitor** (see 3.1) | One codebase for web, iOS and Android |
 | Server | Existing Express + `node:sqlite` | Keep. Move to Postgres only if traffic grows. |
-| Hosting | One small host with a persistent disk (Fly.io or Render, about $5–7 per month) | Cheap. SQLite needs a disk and nightly backup. |
+| Hosting | One small host with a persistent disk (Fly.io or Render, about $6 per month, approved) | Cheap. SQLite needs a disk and nightly backup. |
 | Email | Free-tier SMTP (Brevo or Resend) | Free up to a few hundred per day |
 | Identify | Pl@ntNet free plan: 500 identifications per day (confirmed by Pl@ntNet) | Enough for launch. Request more later under the non-profit plan. |
 | LLM | Haiku 5.5 for enrichment, with spend cap | See 2.5 |
-| Fixed fees | Apple Developer $99 per year, Google Play $25 once | Needed to publish. Ask the sponsor or look for a nonprofit/school fee waiver. |
+| Fixed fees | Apple Developer and Google Play accounts: **already paid** | Ready to publish |
 
 ## 4. Implementation plan
 
-Order is by risk and value. Each phase is shippable on its own.
+Order is by risk and value. Each phase is shippable on its own. After each phase, status is reported and approval is requested before the next one. Progress is kept in project memory.
 
 | Phase | Work | Model to use | Done when |
 |---|---|---|---|
-| **0. Hygiene** (0.5 day) | `git init`, `.env` ignored, remove hardcoded owner email, `npm start` loads env, refresh README/FEATURES/DEPLOYMENT | Haiku | Clean repo, builds, no personal data in the code |
-| **1. Legal and brand** (1 day) | Terms, Privacy, footer links, consent checkbox at sign-up, team credit, About update, Pl@ntNet logo | Sonnet drafts, human review | Pages live, acceptance logged |
-| **2. Quota and fixes** (1 day) | Daily 10-scan guest limit and global 500/day Pl@ntNet counter in SQLite; gate EDDMapS on live results (H1); security headers; revoke sessions on password change; password reset | Sonnet | Tests pass for each |
-| **3. Content model and admin UI** (3 days) | New fields, native plants table, admin editor with Pager-friendly forms, county column, More-info flow pages | Sonnet | Admin can enter a full species; users see all five info pages |
-| **4. Auth** (3 days) | Google + Apple verification, linking, account deletion, demo PIN behind env flag | Sonnet (security-sensitive) | Sign in works on web; PIN hidden when flag is off |
-| **5. LLM enrichment** (2 days) | Draft endpoint, approval workflow, cap and usage table | Haiku at runtime; Sonnet to build | Draft appears in admin; users see only approved |
-| **6. EDDMapS hand-off** (1.5 days) | Keep and save the user's own photo, summary + copy/share, in-app browser, EDDMapS app link, confirm step | Sonnet | Works on web and in Capacitor |
-| **7. Mobile builds** (4 days) | Capacitor, icons, splash, permissions strings, deep links, TestFlight and Play internal testing | Sonnet | Installable test builds on both stores |
-| **8. Release** (3 days) | Store listings, privacy labels, screenshots, review notes, sponsor demo script, Pl@ntNet demo video and quota request | Haiku for copy | Submitted |
-| **9. Tests and ops** (continuous) | Node test runner for auth, quota, admin, CSRF; backup job; uptime check | Haiku | CI green |
+| **0. Hygiene** | `git init`, `.env` ignored, remove hardcoded owner email, env loading, tests start | Haiku | **DONE** |
+| **1. Legal and brand** | Terms, Privacy, footer/menu links, consent at sign-up, team credit, Pl@ntNet credit, self-hosted fonts | Sonnet drafts, human review | **DONE** (legal text awaits counsel) |
+| **2. Native app shell** (3 days) | Add Capacitor, iOS and Android projects, native camera/GPS/in-app browser/filesystem plugins, app id, icons and splash, safe-area fixes, npm scripts for simulator, emulator, USB device, `.apk` and `.aab` export, README commands | Sonnet | App runs on iOS Simulator, Android emulator and a USB phone; debug `.apk` installs |
+| **3. Quota and fixes** (1 day) | Daily 10-scan guest limit and global 500/day Pl@ntNet counter in SQLite, purge old counters; fix Home copy ("10 an hour"); security headers; revoke sessions on password change; password reset | Sonnet | Tests pass for each |
+| **4. Content model and admin UI** (3 days) | **Counties (Lake and Cook at launch)**, new species fields, native plants table, admin editor, More-info flow pages, county picker, legal/brand text made county-aware | Sonnet | Admin enters a full species per county; users see all five info pages |
+| **5. Auth** (3 days) | Google + Apple sign-in (native plugins on devices), linking, account deletion, demo PIN behind env flag | Sonnet (security-sensitive) | Sign-in works on web, iOS and Android; PIN hidden when flag is off |
+| **6. LLM enrichment** (2 days) | Draft endpoint, approval workflow, cap and usage table | Haiku at runtime; Sonnet to build | Draft in admin; users see only approved |
+| **7. EDDMapS hand-off** (1.5 days) | Keep and save the user's own photo, summary + copy/share, in-app browser, EDDMapS app link, confirm step | Sonnet | Works on web and on devices |
+| **8. Store release** (3 days) | Signing, TestFlight and Play internal testing, store listings, privacy labels, screenshots, review notes, sponsor demo script, Pl@ntNet demo video and quota request | Haiku for copy | Submitted |
+| **9. Tests and ops** (continuous) | Node test runner for auth, quota, admin, CSRF; backup job; uptime check; deploy to the $6 host | Haiku | CI green |
 
 **Model budgeting for the build itself:** use Haiku 5.5 for mechanical work (docs, copy, boilerplate, tests), Sonnet 5.5 for security-sensitive and multi-file work (auth, quota, schema migrations), and a stronger model only for a final security review. Start a fresh session per phase and keep each prompt scoped to the files it needs.
 
-## 5. Decisions I need from you
-1. **Hosting budget**: is about $6 per month acceptable, or must it be free (limits SQLite and uptime)?
-2. **Store fees**: who pays the $99 Apple and $25 Google fees?
-3. **Counties**: confirm Lake County, IL only for launch, with the data model ready for more.
-4. **EDDMapS**: may we reply to Debby to confirm the report/app links, and ask permission to use their name and a link back?
-5. **Legal review**: can a parent or counsel read the Terms and Privacy text before launch?
-6. **Guest-limit identity**: IP + device ID is easy to bypass (clear storage). Accept that for a free tier?
+## 5. Decisions (answered 2026-12-06)
+1. **Hosting**: about $6 per month is acceptable.
+2. **Store accounts**: Apple Developer and Google Play accounts already exist.
+3. **Counties**: **Lake County and Cook County, IL** at launch; data model supports more.
+4. **EDDMapS**: reply approved. Draft in [EDDMAPS_EMAIL.md](EDDMAPS_EMAIL.md).
+5. **Legal review**: a parent or counsel will review Terms and Privacy before launch.
+6. **Guest limit**: IP + device ID is accepted for the free tier.
+7. **Native app**: required; Capacitor chosen (3.1).
