@@ -81,6 +81,17 @@ function createSession(res, user) {
   db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)').run(hashToken(token), user.id, now(), expires);
   db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now(), user.id);
   setSessionCookie(res, token, config.sessionDays * 86400);
+  return token;
+}
+
+/** Native apps can't use the cookie (their page origin differs from the API), so they get the session token to send as a Bearer header. */
+const isNativeClient = (req) => req.get('x-client') === 'native';
+const sessionBody = (req, token, user) => ({ user: publicUser(user), ...(isNativeClient(req) ? { sessionToken: token } : {}) });
+
+/** The session token from the cookie (web) or an Authorization: Bearer header (native apps). */
+function requestToken(req) {
+  const m = /^Bearer\s+(\S+)$/i.exec(req.get('authorization') || '');
+  return m ? m[1] : parseCookies(req.headers.cookie)[config.cookieName];
 }
 
 function createSetupToken(userId) {
@@ -120,13 +131,27 @@ function activePlantnetKey() {
 // ---------------------------------------------------------------------------
 // Middleware
 // ---------------------------------------------------------------------------
+// CORS: only our own app origins (the native app shells) may call the API from another origin.
+app.use('/api', (req, res, next) => {
+  const origin = req.get('origin');
+  if (origin && config.corsOrigins.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization, x-ir96, x-client');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Max-Age', '600');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
 app.use('/api', (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   // CSRF guard: state-changing requests must come from our own front end.
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('x-ir96') !== '1') {
     return res.status(403).json({ error: 'Missing request header.' });
   }
-  const token = parseCookies(req.headers.cookie)[config.cookieName];
+  const token = requestToken(req);
   if (token) {
     const s = db.prepare('SELECT * FROM sessions WHERE token_hash = ?').get(hashToken(token));
     if (s && s.expires_at > now()) {
@@ -267,13 +292,13 @@ app.post('/api/auth/login', json, async (req, res) => {
   const user = email ? getUserByEmail(email) : null;
   const ok = user && user.status === 'active' && (await verifyPassword(password, user.password_hash));
   if (!ok) return res.status(401).json({ error: 'Email or password is incorrect.' });
-  createSession(res, user);
+  const token = createSession(res, user);
   audit(user, 'auth.login');
-  res.json({ user: publicUser(user) });
+  res.json(sessionBody(req, token, user));
 });
 
 app.post('/api/auth/logout', (req, res) => {
-  const token = parseCookies(req.headers.cookie)[config.cookieName];
+  const token = requestToken(req);
   if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
   setSessionCookie(res, '', 0);
   res.json({ ok: true });
@@ -324,9 +349,9 @@ app.post('/api/auth/setup', json, async (req, res) => {
   db.prepare("UPDATE users SET password_hash = ?, status = 'active' WHERE id = ?").run(hash, t.user_id);
   db.prepare('UPDATE tokens SET used_at = ? WHERE token_hash = ?').run(now(), t.token_hash);
   const user = getUserById(t.user_id);
-  createSession(res, user);
+  const token = createSession(res, user);
   audit(user, 'auth.password_set');
-  res.json({ user: publicUser(user) });
+  res.json(sessionBody(req, token, user));
 });
 
 app.post('/api/auth/password', json, requireUser, async (req, res) => {

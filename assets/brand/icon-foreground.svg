@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><g transform="translate(512 512) scale(.66) translate(-512 -512)"><defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5E8440"/><stop offset="1" stop-color="#34501F"/></linearGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#B8D98A" stop-opacity=".55"/><stop offset="1" stop-color="#B8D98A" stop-opacity="0"/></radialGradient></defs>
+
+
+<path d="M118 268 V118 H268 M756 118 H906 V268 M906 756 V906 H756 M268 906 H118 V756" stroke="#F1F6EA" stroke-width="38" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M765.8 446.8 L826.8 466.9 L826.8 557.1 L765.8 577.2 L764.3 582.5 L807.2 630.3 L762.0 708.5 L699.2 695.3 L695.3 699.2 L708.5 762.0 L630.3 807.2 L582.5 764.3 L577.2 765.8 L557.1 826.8 L466.9 826.8 L446.8 765.8 L441.5 764.3 L393.7 807.2 L315.5 762.0 L328.7 699.2 L324.8 695.3 L262.0 708.5 L216.8 630.3 L259.7 582.5 L258.2 577.2 L197.2 557.1 L197.2 466.9 L258.2 446.8 L259.7 441.5 L216.8 393.7 L262.0 315.5 L324.8 328.7 L328.7 324.8 L315.5 262.0 L393.7 216.8 L441.5 259.7 L446.8 258.2 L466.9 197.2 L557.1 197.2 L577.2 258.2 L582.5 259.7 L630.3 216.8 L708.5 262.0 L695.3 324.8 L699.2 328.7 L762.0 315.5 L807.2 393.7 L764.3 441.5 Z" fill="none" stroke="#F1F6EA" stroke-width="22" stroke-linejoin="round"/>
+<path d="M512 726 C322 622 322 410 512 292 C702 410 702 622 512 726 Z" fill="#B8D98A" fill-opacity=".30" stroke="#F1F6EA" stroke-width="20" stroke-linejoin="round"/>
+<path d="M512 726 V318" stroke="#F1F6EA" stroke-width="20" stroke-linecap="round"/>
+<g stroke="#F1F6EA" stroke-width="16" stroke-linecap="round"><path d="M512 628 L424 566"/><path d="M512 628 L600 566"/><path d="M512 548 L436 486"/><path d="M512 548 L588 486"/><path d="M512 470 L470 418"/><path d="M512 470 L554 418"/></g>
+<g fill="#B8D98A"><circle cx="424" cy="566" r="17"/><circle cx="600" cy="566" r="17"/><circle cx="436" cy="486" r="17"/><circle cx="588" cy="486" r="17"/><circle cx="470" cy="418" r="17"/><circle cx="554" cy="418" r="17"/></g>
+<circle cx="512" cy="318" r="19" fill="#B8D98A"/></g></svg>

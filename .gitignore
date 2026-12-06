@@ -25,3 +25,14 @@ dist-ssr
 
 data/
 .env
+
+# Native builds
+release/
+ios/App/Pods/
+ios/App/build/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+ios/App/App/public/
+android/app/src/main/assets/public/

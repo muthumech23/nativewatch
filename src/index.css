@@ -2,6 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Keep content clear of the notch and home bar in the native apps. */
+#root { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 html, body, #root { overflow-x: hidden; max-width: 100vw; }
 body { @apply bg-alabaster text-ink font-sans antialiased; -webkit-tap-highlight-color: transparent; }
 button, a, input, textarea, select { touch-action: manipulation; }

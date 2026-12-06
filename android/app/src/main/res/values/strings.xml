@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NativeWatch</string>
+    <string name="title_activity_main">NativeWatch</string>
+    <string name="package_name">org.infiniterobotics96.nativewatch</string>
+    <string name="custom_url_scheme">org.infiniterobotics96.nativewatch</string>
+</resources>

@@ -67,6 +67,17 @@ export const config = {
     from: env.MAIL_FROM || env.SMTP_USER || 'Bioglow NativeWatch <no-reply@localhost>',
   },
 
+  /**
+   * Origins allowed to call the API from another origin: the native app shells (Capacitor). Add more with CORS_ORIGINS
+   * (comma-separated). The web app is same-origin and needs none.
+   */
+  corsOrigins: new Set([
+    'capacitor://localhost', // iOS
+    'https://localhost', // Android (production scheme)
+    'http://localhost', // Android (development scheme)
+    ...(env.CORS_ORIGINS || '').split(/[\s,]+/).filter(Boolean),
+  ]),
+
   sessionDays: 14,
   inviteHours: 72,
   cookieName: 'ir96_session',

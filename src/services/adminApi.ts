@@ -1,3 +1,4 @@
+import { apiInit, setSessionToken } from '../lib/native';
 /**
  * Client for the NativeWatch server (server/index.js). Accounts, sign-in, saved scans, the invasive plant list,
  * API keys and the activity log live on the server; when it is not reachable (for example in a static preview)
@@ -104,17 +105,21 @@ export class ApiError extends Error {
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
+    const init = apiInit();
     res = await fetch(`${BASE}${path}`, {
       method,
-      credentials: 'include',
-      headers: { 'x-ir96': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      credentials: init.credentials,
+      headers: { ...init.headers, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw new ApiError('Can’t reach the NativeWatch server. Check your connection.', 0);
   }
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
+  const data = (await res.json().catch(() => ({}))) as { error?: string; sessionToken?: string } & T;
   if (!res.ok) throw new ApiError(data.error || `Request failed (${res.status})`, res.status);
+  // Native app: keep the session token the server hands back at sign-in; drop it at sign-out.
+  if (data.sessionToken) setSessionToken(data.sessionToken);
+  if (path === '/api/auth/logout') setSessionToken(null);
   return data;
 }
 
@@ -127,11 +132,11 @@ export function serverAvailable(): Promise<boolean> {
       try {
         const ctrl = new AbortController();
         const t = setTimeout(() => ctrl.abort(), 2500);
-        const res = await fetch(`${BASE}/api/health`, { signal: ctrl.signal, credentials: 'include' });
+        const res = await fetch(`${BASE}/api/health`, { signal: ctrl.signal, credentials: apiInit().credentials });
         clearTimeout(t);
         if (!res.ok) return false;
         const data = (await res.json()) as { service?: string };
-        return data.service === 'ir96-scanner';
+        return data.service === 'nativewatch';
       } catch {
         return false;
       }
@@ -183,9 +188,9 @@ export async function identifyViaServer(
   const q = where ? `?${new URLSearchParams({ lat: String(where.lat), lng: String(where.lng), site: where.site })}` : '';
   return fetch(`${BASE}/api/identify${q}`, {
     method: 'POST',
-    headers: { 'x-ir96': '1', 'content-type': image.type || 'image/jpeg' },
+    headers: { ...apiInit().headers, 'content-type': image.type || 'image/jpeg' },
     body: image,
     signal,
-    credentials: 'include',
+    credentials: apiInit().credentials,
   });
 }
