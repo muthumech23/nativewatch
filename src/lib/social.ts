@@ -27,7 +27,8 @@ function init(): Promise<void> {
 export async function nativeSocialLogin(provider: 'google' | 'apple'): Promise<{ idToken: string }> {
   await init();
   const res = await SocialLogin.login(
-    provider === 'google' ? { provider: 'google', options: { scopes: ['email', 'profile'] } } : { provider: 'apple', options: { scopes: ['name', 'email'] } },
+    // No Google scopes: email and profile are included by default, and Android rejects the call if any are passed.
+    provider === 'google' ? { provider: 'google', options: {} } :{ provider: 'apple', options: { scopes: ['name', 'email'] } },
   );
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const idToken: string | null = (res.result as any)?.idToken ?? null;

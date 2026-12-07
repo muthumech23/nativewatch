@@ -19,7 +19,9 @@ services:
       - key: KEY_ENCRYPTION_SECRET
         generateValue: true  # Render creates a random value once. Do not change it later.
       - key: DEMO_PIN_ENABLED
-        value: "false"
+        value: "false"       # set to "true" only for a sponsor demo, then back to "false"
+      - key: DEMO_PIN
+        sync: false          # 6+ digits; only used while DEMO_PIN_ENABLED is "true"
       - key: APP_URL
         sync: false          # https://<your-service>.onrender.com or your own domain
       - key: OWNER_EMAIL
