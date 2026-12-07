@@ -26,12 +26,24 @@ interface Props {
   onNavigate: (t: TabId) => void;
 }
 
+interface SignInOptions {
+  google: boolean;
+  apple: boolean;
+  demoPin: boolean;
+}
+
 /** Sign in, create an account, or choose a new password from a reset link. Opened on request; never forced on visitors. */
 export function AuthGate({ online, recovery, onSignedIn, onCancel, onNavigate }: Props) {
   const [view, setView] = useState<View>(recovery ? 'setup' : 'welcome');
   useEffect(() => {
     if (recovery) setView('setup');
   }, [recovery]);
+
+  const [options, setOptions] = useState<SignInOptions | null>(null);
+  useEffect(() => {
+    if (!online) return;
+    Promise.all([enabledProviders(), adminApi.config().catch(() => ({ demoPin: false }))]).then(([p, c]) => setOptions({ ...p, demoPin: c.demoPin }));
+  }, [online]);
 
   return (
     <section aria-label={TITLES[view]} className="flex min-h-0 flex-1 flex-col">
@@ -43,12 +55,12 @@ export function AuthGate({ online, recovery, onSignedIn, onCancel, onNavigate }:
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 pt-4">
         {view === 'welcome' && (
-          <Welcome online={online} onSignIn={() => setView('signin')} onCreate={() => setView('create')} onCancel={onCancel} onDone={onSignedIn} onNavigate={onNavigate} />
+          <Welcome online={online} options={options} onSignIn={() => setView('signin')} onCreate={() => setView('create')} onCancel={onCancel} onDone={onSignedIn} onNavigate={onNavigate} />
         )}
-        {view === 'signin' && <SignIn onDone={onSignedIn} onCreate={() => setView('create')} onBack={() => setView('welcome')} />}
-        {view === 'create' && <CreateAccount onSignedIn={onSignedIn} onDone={() => setView('created')} onBack={() => setView('welcome')} onNavigate={onNavigate} />}
+        {view === 'signin' && <SignIn options={options} onDone={onSignedIn} onCreate={() => setView('create')} onBack={() => setView('welcome')} onNavigate={onNavigate} />}
+        {view === 'create' && <CreateAccount options={options} onSignedIn={onSignedIn} onDone={() => setView('created')} onBack={() => setView('welcome')} onNavigate={onNavigate} />}
         {view === 'created' && (
           <Notice tone="moss" title="✓ CHECK YOUR EMAIL">
             We sent a link to confirm your address. Open it on this device, then sign in.
@@ -84,18 +96,16 @@ function ErrorList({ error }: { error: string }) {
   ) : null;
 }
 
+const hasSocial = (o: SignInOptions | null) => !!o && (o.google || o.apple);
+
 /** Google and Apple buttons (only for what the Supabase project has switched on), plus the sponsor-demo PIN when the server enables it. */
-function SocialButtons({ onDone, onNavigate }: { onDone: (u: AdminUser) => void; onNavigate: (t: TabId) => void }) {
-  const [cfg, setCfg] = useState<{ google: boolean; apple: boolean; demoPin: boolean } | null>(null);
+function SocialButtons({ cfg, demoAccess = false, onDone, onNavigate }: { cfg: SignInOptions | null; demoAccess?: boolean; onDone: (u: AdminUser) => void; onNavigate: (t: TabId) => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [pin, setPin] = useState('');
 
-  useEffect(() => {
-    Promise.all([enabledProviders(), adminApi.config().catch(() => ({ demoPin: false }))]).then(([p, c]) => setCfg({ ...p, demoPin: c.demoPin }));
-  }, []);
-  if (!cfg || (!cfg.google && !cfg.apple && !cfg.demoPin)) return null;
+  if (!cfg || (!cfg.google && !cfg.apple && !(demoAccess && cfg.demoPin))) return null;
 
   async function go(provider: 'google' | 'apple') {
     setBusy(true);
@@ -145,7 +155,8 @@ function SocialButtons({ onDone, onNavigate }: { onDone: (u: AdminUser) => void;
           <button type="button" className="underline" onClick={() => onNavigate('privacy')}>Privacy Policy</button>.
         </p>
       )}
-      {cfg.demoPin &&
+      {demoAccess &&
+        cfg.demoPin &&
         (pinOpen ? (
           <form onSubmit={demo} className="card flex gap-2 p-2">
             <input className="field min-w-0 flex-1" type="password" inputMode="numeric" autoComplete="off" placeholder="Demo PIN" value={pin} onChange={(e) => setPin(e.target.value)} />
@@ -163,7 +174,7 @@ function SocialButtons({ onDone, onNavigate }: { onDone: (u: AdminUser) => void;
   );
 }
 
-function Welcome({ online, onSignIn, onCreate, onCancel, onDone, onNavigate }: { online: boolean; onSignIn: () => void; onCreate: () => void; onCancel: () => void; onDone: (u: AdminUser) => void; onNavigate: (t: TabId) => void }) {
+function Welcome({ online, options, onSignIn, onCreate, onCancel, onDone, onNavigate }: { online: boolean; options: SignInOptions | null; onSignIn: () => void; onCreate: () => void; onCancel: () => void; onDone: (u: AdminUser) => void; onNavigate: (t: TabId) => void }) {
   return (
     <>
       <div className="card p-3">
@@ -176,7 +187,7 @@ function Welcome({ online, onSignIn, onCreate, onCancel, onDone, onNavigate }: {
             </li>
           ))}
         </ul>
-        <p className="mt-1.5 text-[12px] leading-snug text-steel">Scanning and the guide stay free without an account.</p>
+        <p className={`mt-1.5 text-[12px] leading-snug text-steel ${hasSocial(options) ? '[@media(max-height:700px)]:hidden' : ''}`}>Scanning and the guide stay free without an account.</p>
       </div>
 
       {!online && (
@@ -186,7 +197,7 @@ function Welcome({ online, onSignIn, onCreate, onCancel, onDone, onNavigate }: {
       )}
 
       <div className="mt-auto space-y-2">
-        {online && <SocialButtons onDone={onDone} onNavigate={onNavigate} />}
+        {online && <SocialButtons cfg={options} demoAccess onDone={onDone} onNavigate={onNavigate} />}
         <button type="button" className="btn-primary w-full" onClick={onSignIn} disabled={!online}>
           Sign In
         </button>
@@ -201,7 +212,7 @@ function Welcome({ online, onSignIn, onCreate, onCancel, onDone, onNavigate }: {
   );
 }
 
-function SignIn({ onDone, onCreate, onBack }: { onDone: (u: AdminUser) => void; onCreate: () => void; onBack: () => void }) {
+function SignIn({ options, onDone, onCreate, onBack, onNavigate }: { options: SignInOptions | null; onDone: (u: AdminUser) => void; onCreate: () => void; onBack: () => void; onNavigate: (t: TabId) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -222,33 +233,43 @@ function SignIn({ onDone, onCreate, onBack }: { onDone: (u: AdminUser) => void; 
   }
 
   return (
-    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-4" noValidate>
-      <label className="block">
-        <span className="label">Email</span>
-        <input className="field mt-1" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
-      </label>
-      <label className="block">
-        <span className="label">Password</span>
-        <input className="field mt-1" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-      </label>
-      <ErrorList error={error} />
-      <button type="submit" className="btn-primary w-full" disabled={busy || !email || !password}>
-        {busy ? 'Signing in…' : 'Sign In'}
-      </button>
-      <ForgotPassword email={email} />
-      <p className="text-center text-[13px] text-steel">
-        No account yet?{' '}
-        <button type="button" onClick={onCreate} className="min-h-[44px] font-medium text-forest underline underline-offset-2">
-          Create one
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      {hasSocial(options) && (
+        <>
+          <SocialButtons cfg={options} onDone={onDone} onNavigate={onNavigate} />
+          <p className="label text-center">or use email</p>
+        </>
+      )}
+      <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
+        <label className="block">
+          <span className="label">Email</span>
+          <input className="field mt-1" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label className="block">
+          <span className="label">Password</span>
+          <input className="field mt-1" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        <ErrorList error={error} />
+        <button type="submit" className="btn-primary w-full" disabled={busy || !email || !password}>
+          {busy ? 'Signing in…' : 'Sign In'}
         </button>
-      </p>
-      <BackLink onBack={onBack} />
-    </form>
+      </form>
+      <div className="flex items-start justify-between gap-3">
+        <button type="button" onClick={onBack} className="min-h-[44px] font-mono text-[13px] tracking-wider text-steel underline underline-offset-2">
+          ← BACK
+        </button>
+        <ForgotPassword email={email} />
+        <button type="button" onClick={onCreate} className="min-h-[44px] text-[13px] font-medium text-forest underline underline-offset-2">
+          Create an account
+        </button>
+      </div>
+    </div>
   );
 }
 
-function CreateAccount({ onSignedIn, onDone, onBack, onNavigate }: { onSignedIn: (u: AdminUser) => void; onDone: () => void; onBack: () => void; onNavigate: (t: TabId) => void }) {
+function CreateAccount({ options, onSignedIn, onDone, onBack, onNavigate }: { options: SignInOptions | null; onSignedIn: (u: AdminUser) => void; onDone: () => void; onBack: () => void; onNavigate: (t: TabId) => void }) {
   const [name, setName] = useState('');
+  const [useEmail, setUseEmail] = useState(false);
   const [password, setPassword] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [email, setEmail] = useState('');
@@ -289,6 +310,20 @@ function CreateAccount({ onSignedIn, onDone, onBack, onNavigate }: { onSignedIn:
     }
   }
 
+  // With Google or Apple on, offer them first and keep the email form on its own screen so both fit a phone.
+  if (hasSocial(options) && !useEmail) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <SocialButtons cfg={options} onDone={onSignedIn} onNavigate={onNavigate} />
+        <p className="label text-center">or</p>
+        <button type="button" className="btn-primary w-full" onClick={() => setUseEmail(true)}>
+          Sign up with email
+        </button>
+        <BackLink onBack={onBack} />
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-4" noValidate>
       <label className="block">
@@ -321,7 +356,7 @@ function CreateAccount({ onSignedIn, onDone, onBack, onNavigate }: { onSignedIn:
       <button type="submit" className="btn-primary w-full" disabled={busy}>
         {busy ? 'Creating…' : 'Create Account'}
       </button>
-      <BackLink onBack={onBack} />
+      <BackLink onBack={hasSocial(options) ? () => setUseEmail(false) : onBack} />
     </form>
   );
 }
