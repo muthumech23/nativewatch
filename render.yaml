@@ -7,7 +7,7 @@ services:
     runtime: node
     plan: starter            # about $7/month. Free plans sleep, which breaks scans and uptime checks.
     region: ohio             # closest to Illinois
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     autoDeploy: true
