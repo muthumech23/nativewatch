@@ -10,14 +10,9 @@ Written for: developers and team members running the app locally. To put it onli
 ## 2. First-time setup
 ```
 npm ci
-cp .env.example .env      # then fill in DATABASE_URL, SUPABASE_*, OWNER_EMAIL, PLANTNET_API_KEY
+cp .env.example .env      # skip if you already have .env
 ```
-For local dev also create `.env.local` with the two public values the web app needs:
-```
-VITE_SUPABASE_URL=https://xxxx.supabase.co
-VITE_SUPABASE_ANON_KEY=...
-```
-`KEY_ENCRYPTION_SECRET` is optional in dev (a local one is generated under `data/`).
+Fill in section 1 of `.env`: `DATABASE_URL`, the Supabase URL and keys (including the two `VITE_` copies), `OWNER_EMAIL` and `PLANTNET_API_KEY`. That one file serves both the server and the web app; restart both after changing it.
 
 ## 3. Modes
 | Mode | Commands | Use it for |

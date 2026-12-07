@@ -11,8 +11,18 @@ STUDIO_JDK="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 if [ -x "$STUDIO_JDK/bin/java" ]; then export JAVA_HOME="$STUDIO_JDK"; fi
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 
+# Take a value from .env when the terminal has not set it (Vite reads .env for the app itself).
+from_env_file() {
+  local v
+  [ -z "${!1:-}" ] && [ -f .env ] || return 0
+  v="$(sed -n "s/^$1=//p" .env | tail -1)"
+  v="${v%\"}"; v="${v#\"}"
+  [ -z "$v" ] || export "$1=$v"
+}
+
 # Store builds need the Supabase project (sign-in) baked in and an https API.
 store_checks() {
+  for k in API_BASE IOS_TEAM_ID VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do from_env_file "$k"; done
   [ -n "${API_BASE:-}" ] || die "Set API_BASE to your public https server, e.g. API_BASE=https://nativewatch.example.org"
   case "$API_BASE" in https://*) ;; *) die "API_BASE must start with https:// for a store build." ;; esac
   [ -n "${VITE_SUPABASE_URL:-}" ] && [ -n "${VITE_SUPABASE_ANON_KEY:-}" ] || die "Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY (Supabase -> Settings -> API) so sign-in works in the app."
