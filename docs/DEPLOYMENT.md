@@ -80,10 +80,9 @@ npm run backup            # reads DATABASE_URL from .env, writes backups/nativew
 | Deploy a change | push to the main branch: Render rebuilds and deploys. If the build fails, the old version keeps running. |
 | See errors | Render > service > Logs |
 | Roll back | Render > Events > pick an earlier successful deploy > Rollback |
-| Copy settings to Render | edit `.env`, then `npm run render:env` (add `-- --dry-run` to preview). It sets every production setting on Render and redeploys. Needs `RENDER_API_KEY` in `.env`. A localhost `APP_URL` is replaced by the Render address; `KEY_ENCRYPTION_SECRET` is created once and never replaced |
-| Rotate a secret | change it in `.env` and run `npm run render:env` (except `KEY_ENCRYPTION_SECRET`) |
-| Add an admin | add the email to `ADMIN_EMAILS` in `.env`, run `npm run render:env`, they sign in |
-| Turn on sponsor demo | set `DEMO_PIN=<6+ digits>` in `.env`, run `npm run render:env -- --demo-on`, then **run `npm run render:env` after the demo to turn it off** (the log warns loudly while it is on) |
+| Rotate a secret | change it in Render > Environment, then redeploy (except `KEY_ENCRYPTION_SECRET`) |
+| Add an admin | add the email to `ADMIN_EMAILS`, redeploy, they sign in |
+| Turn on sponsor demo | set `DEMO_PIN_ENABLED=true` and `DEMO_PIN=<6+ digits>`, redeploy, then **turn it off again after the demo** (the log warns loudly while it is on) |
 | Pl@ntNet over quota | scans stop with a friendly message; the daily counter resets at midnight UTC. Apply for the non-profit quota with docs/PLANTNET_EMAIL.md |
 | AI spend | capped by `LLM_MONTHLY_USD_CAP` (default $5) |
 

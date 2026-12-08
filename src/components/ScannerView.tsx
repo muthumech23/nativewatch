@@ -64,7 +64,7 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
   async function startCamera() {
     if (!navigator.mediaDevices?.getUserMedia) {
       setCamera('error');
-      setCameraMsg('Live camera is not supported here. Use “Take Photo” — it opens your phone camera.');
+      setCameraMsg('Live viewfinder isn’t available here. Use “Take Photo & Scan” — it opens your phone camera.');
       return;
     }
     setCamera('starting');
@@ -81,7 +81,7 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
       setCamera('live');
     } catch {
       setCamera('error');
-      setCameraMsg('Camera access was blocked in this viewer. Use “Take Photo” or “Upload Photo” instead.');
+      setCameraMsg('Live viewfinder was blocked. Use “Take Photo & Scan” or “Upload Photo” instead.');
     }
   }
 
@@ -195,27 +195,36 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
         </div>
       )}
       {!frame && camera !== 'live' && (
-        <div className="absolute inset-x-0 top-[56%] flex flex-col items-center gap-3 px-10 text-center">
-          <p className="font-mono text-[12px] tracking-[0.14em] text-white/80">
-            {camera === 'starting' ? 'INITIALIZING SENSOR…' : 'CAMERA STANDBY'}
-          </p>
-          {camera !== 'starting' && (
-            <button type="button" onClick={startCamera} className="btn min-h-[44px] border-white/60 bg-transparent font-mono text-[13px] tracking-wider text-white">
-              ACTIVATE LIVE CAMERA
-            </button>
+        <div className="absolute inset-x-0 top-[34px] bottom-[56px] flex flex-col items-center justify-center gap-2 px-8 text-center">
+          {camera === 'starting' ? (
+            <p className="text-[15px] text-white/85">Opening camera…</p>
+          ) : (
+            <>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#B8D98A" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14Z" />
+                <path d="M5 19 13 11" />
+              </svg>
+              <p className="text-[17px] font-semibold text-white">Ready to scan</p>
+              <p className="text-[14px] leading-snug text-white/80">Photograph one leaf, flower or stem up close, then tap “Take Photo &amp; Scan” below.</p>
+              <button type="button" onClick={startCamera} className="min-h-[44px] text-[13px] text-white/70 underline underline-offset-2">
+                Or aim with a live viewfinder
+              </button>
+              {camera === 'error' && <p className="text-[13px] leading-snug text-white/80">{cameraMsg}</p>}
+            </>
           )}
-          {camera === 'error' && <p className="text-[13px] leading-snug text-white/80">{cameraMsg}</p>}
         </div>
       )}
 
-      <div className="absolute inset-x-0 top-[30px] bottom-[52px]">
-        <Reticle active={busy} />
-      </div>
+      {(frame || camera === 'live') && (
+        <div className="absolute inset-x-0 top-[30px] bottom-[52px]">
+          <Reticle active={busy} />
+        </div>
+      )}
       {busy && <div className="absolute inset-x-6 h-px animate-scan bg-[#B8D98A] shadow-[0_0_0_1px_rgba(184,217,138,0.25)]" />}
 
       <div className="absolute inset-x-0 top-0 flex items-center justify-between px-3 py-2 font-mono text-[12px] tracking-[0.12em] text-white">
         <span className="bg-ink/70 px-1.5 py-0.5">
-          {busy ? '● ANALYZING' : camera === 'live' && !frame ? '● LIVE' : frame ? '■ FRAME HELD' : '○ STANDBY'}
+          {busy ? '● ANALYZING' : camera === 'live' && !frame ? '● LIVE' : frame ? '■ PHOTO' : '○ READY'}
         </span>
         <span className="bg-ink/70 px-1.5 py-0.5">NATIVEWATCH</span>
       </div>
