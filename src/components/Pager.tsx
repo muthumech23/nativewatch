@@ -1,4 +1,4 @@
-import { Children, createContext, isValidElement, useContext, useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
+import { Children, createContext, isValidElement, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 
 const PagerGo = createContext<(page: number) => void>(() => undefined);
 /** Lets content inside a Pager jump to another screen (0-based, as passed in `pages`), e.g. a "More info" button. */
@@ -86,6 +86,16 @@ export function Pager({ pages: pagesProp, children, titles, solo, breaks }: Prop
   /** The section the person is looking at; the current screen is whichever one holds it. */
   const [anchor, setAnchor] = useState(0);
   const [resizeTick, setResizeTick] = useState(0);
+  /** Wider screens show every section at once, so every section must be live (not inert) there. */
+  const [wide, setWide] = useState(isWide);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 640px)');
+    const onChange = () => setWide(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Measure after every render, before paint: content changes (an expanded list, a new result) re-pack at once.
   // No dependency list on purpose. It only sets state when the packing really changes, so it settles after one pass.
@@ -94,7 +104,7 @@ export function Pager({ pages: pagesProp, children, titles, solo, breaks }: Prop
     const box = viewport.current;
     if (!box) return;
     let next: number[][];
-    if (isWide() || count <= 1) {
+    if (wide || count <= 1) {
       next = pages.map((_, i) => [i]);
     } else {
       const heights = sections.current.slice(0, count).map((el) => {
@@ -172,7 +182,7 @@ export function Pager({ pages: pagesProp, children, titles, solo, breaks }: Prop
           className="relative flex min-h-0 flex-1 flex-col overflow-y-auto sm:block sm:overflow-visible"
         >
           {pages.map((page, i) => {
-            const on = shown.includes(i);
+            const on = wide || shown.includes(i);
             const lastOnScreen = i === shown[shown.length - 1];
             const joined = on && i !== shown[0];
             return (
