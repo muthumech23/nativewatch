@@ -133,8 +133,12 @@ async function emailVerified(id, email) {
   if (hit && hit.email === email && hit.until > Date.now()) return hit.ok;
   let ok = false;
   try {
-    const { data } = await adminClient.auth.admin.getUserById(id);
+    // supabase-js returns errors instead of throwing (e.g. "User not allowed" when the anon key is used as the service key).
+    const { data, error } = await adminClient.auth.admin.getUserById(id);
+    if (error) console.error(`[auth] could not check email verification (check SUPABASE_SERVICE_ROLE_KEY): ${error.message}`);
     const u = data?.user;
+    if (u && !error && !(u.email_confirmed_at || u.confirmed_at)) console.warn(`[auth] Supabase says ${email} has not confirmed their email`);
+    else if (u && String(u.email || '').toLowerCase() !== email) console.warn(`[auth] Supabase has a different email for ${email}'s account`);
     ok = Boolean(u && String(u.email || '').toLowerCase() === email && (u.email_confirmed_at || u.confirmed_at));
   } catch (err) {
     console.error('[auth] could not check email verification:', err.message);
