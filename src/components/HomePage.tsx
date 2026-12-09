@@ -4,6 +4,7 @@ import { BrandMark } from './Brand';
 import { Pager } from './Pager';
 import { chunk } from '../lib/chunk';
 import { BRAND } from '../brand';
+import { isNative } from '../lib/native';
 import type { AdminUser } from '../services/adminApi';
 import type { TabId } from '../types';
 
@@ -69,6 +70,11 @@ export function HomePage({ onNavigate, user, online, onSignIn }: Props) {
           How It Works
         </button>
       </div>
+      {!isNative() && (
+        <a href="/download/android" download className="btn-outline mt-2 flex w-full items-center justify-center gap-2">
+          <span aria-hidden="true">⬇</span> Download for Android
+        </a>
+      )}
       {!user && online && (
         <p className="mt-3 text-center text-[13px] text-steel">
           Free to use, no account needed.{' '}

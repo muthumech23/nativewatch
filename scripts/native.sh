@@ -109,6 +109,8 @@ case "$cmd" in
     say "Building debug APK"
     (cd android && ./gradlew assembleDebug)
     mkdir -p release && cp android/app/build/outputs/apk/debug/app-debug.apk release/NativeWatch-debug.apk
+    case "$api" in https://*) mkdir -p downloads && cp release/NativeWatch-debug.apk downloads/NativeWatch.apk
+      echo "   Also copied to downloads/NativeWatch.apk (the website's Download for Android button). Commit and push it to publish." ;; esac
     say "Done: release/NativeWatch-debug.apk"
     echo "   Install on a plugged-in phone:  adb install -r release/NativeWatch-debug.apk"
     echo "   Or send the file to the phone and open it (allow 'install unknown apps')."

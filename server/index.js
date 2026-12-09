@@ -3,6 +3,7 @@
 import express from 'express';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createRemoteJWKSet, decodeJwt, jwtVerify } from 'jose';
 import { createClient } from '@supabase/supabase-js';
@@ -732,6 +733,14 @@ app.use('/api', (err, _req, res, _next) => {
 // ---------------------------------------------------------------------------
 // Static front end
 // ---------------------------------------------------------------------------
+// Android app for direct install (outside the Play Store). Kept out of public/ so the APK isn't bundled inside itself.
+const androidApk = fileURLToPath(new URL('../downloads/NativeWatch.apk', import.meta.url));
+app.get('/download/android', (_req, res) => {
+  if (!existsSync(androidApk)) return res.status(404).type('text').send('The Android app is not available right now.');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('application/vnd.android.package-archive').download(androidApk, 'NativeWatch.apk');
+});
+
 if (existsSync(config.distDir)) {
   app.use(express.static(config.distDir, { index: 'index.html' }));
   app.get(/^\/(?!api\/).*/, async (_req, res) => res.sendFile(path.join(config.distDir, 'index.html')));
