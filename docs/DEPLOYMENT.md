@@ -70,7 +70,7 @@ npm run backup            # reads DATABASE_URL from .env, writes backups/nativew
 ```
 
 - The file holds emails and scan locations. Keep it in a private place (team drive with limited access), never in git (`backups/` is git-ignored).
-- To restore after a disaster: apply `supabase/migrations/0001_init.sql` to a new project, then re-insert rows from the JSON (ask Claude to write the restore script from the file when needed; it was not needed yet).
+- To restore after a disaster: point the server at a new project (it applies every file in `supabase/migrations/` on start), then re-insert rows from the JSON (ask Claude to write the restore script from the file when needed; it was not needed yet).
 - Upgrading Supabase to Pro ($25/month) adds daily backups and point-in-time recovery. Worth it once real users depend on the app.
 - Species and native-plant lists can also be exported from the Admin screens.
 

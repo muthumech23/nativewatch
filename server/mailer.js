@@ -59,10 +59,6 @@ export const templates = {
       SIGNATURE,
     ].join('\n'),
   }),
-  contactReceived: (c) => ({
-    subject: `${NAME} — we received your message`,
-    text: `Hi ${c.name},\n\nThanks for contacting the ${NAME} team. We have your message about "${c.subject}" and will reply to this address.\n${SIGNATURE}`,
-  }),
   /** New account: the link sets the password and signs the person in. */
   accountSetup: (name, link, hours) => ({
     subject: `${NAME} — set your password`,

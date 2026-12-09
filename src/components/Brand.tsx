@@ -1,6 +1,6 @@
 import { isNative } from '../lib/native';
 import { PoweredByPlantNet } from './PoweredByPlantNet';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import type { TabId } from '../types';
 import { isAdmin, type AdminUser } from '../services/adminApi';
 import { BRAND } from '../brand';
@@ -186,6 +186,16 @@ export function SiteMenu({
     setOpen(false);
     onNavigate(t);
   };
+  // Changing page any other way (the bottom tabs stay usable while the menu is open) closes the menu too.
+  // oxlint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => setOpen(false), [tab]);
+  // Escape closes the menu, like tapping the backdrop.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
   const pages: MenuItem[] = [
     ...PUBLIC_PAGES,
     ...(isAdmin(user) && !isNative() ? [{ id: 'admin' as const, label: 'Admin', note: 'Invasive list, scans, keys and activity' }] : []),
@@ -198,12 +208,15 @@ export function SiteMenu({
 
   return (
     <div className="relative">
+      {/* Dims the page behind the open menu; tapping it closes the menu. (The top bar must not use a backdrop filter: that
+          would confine this fixed layer to the bar.) The menu button and the menu sit above it. */}
+      {open && <div className="fixed inset-0 z-30 bg-ink/40" aria-hidden="true" onClick={() => setOpen(false)} />}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls="site-menu"
-        className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 text-forest"
+        className={`flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 text-forest ${open ? 'relative z-40' : ''}`}
       >
         <span className="font-mono text-[12px] uppercase tracking-[0.12em]">{open ? 'Close' : 'Menu'}</span>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -259,7 +272,7 @@ export function TopBar({
   onSignIn: () => void;
 }) {
   return (
-    <header className="sticky top-0 z-20 flex min-h-[52px] items-center justify-between gap-2 border-b border-hair bg-alabaster/95 pl-4 pr-2 backdrop-blur-[2px]">
+    <header className="sticky top-0 z-20 flex min-h-[52px] items-center justify-between gap-2 border-b border-hair bg-alabaster/95 pl-4 pr-2">
       <button type="button" onClick={() => onNavigate('home')} className="flex min-h-[44px] min-w-0 items-center gap-2 text-forest" aria-label={`${BRAND.appName} home`}>
         <BrandMark size={20} className="shrink-0" />
         <span className="truncate text-[15px] font-semibold tracking-tight">{BRAND.appName}</span>

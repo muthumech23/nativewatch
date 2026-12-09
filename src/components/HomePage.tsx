@@ -82,31 +82,34 @@ export function HomePage({ onNavigate, user, online, onSignIn }: Props) {
   );
 
   // Screen 2: why biodiversity and native plants matter here.
-  const why = (
+  // One small section per card (heading on the first), so the Pager fits as many as the screen holds.
+  const whyCards = [
+    {
+      t: 'Native plants hold our ecosystem together',
+      b: 'Local bees, butterflies and birds depend on plants that grew here first. A single native oak supports hundreds of insect species.',
+    },
+    {
+      t: 'Invasive plants crowd them out',
+      b: 'Species like buckthorn and garlic mustard spread fast, shade out wildflowers and leave woods and yards with less life.',
+    },
+    {
+      t: 'Neighbors can turn it around',
+      b: 'Finding invasives early and replacing them with natives is one of the most useful things a resident can do for local biodiversity.',
+    },
+  ].map((x, i) => (
+    <div key={x.t} className={i === 0 ? SCREEN : `${SCREEN} !pt-4`}>
+      {i === 0 && <Heading>Why it matters</Heading>}
+      <div className="card border-l-4 border-l-moss p-3">
+        <p className="text-[15px] font-semibold text-ink">{x.t}</p>
+        <p className="mt-0.5 text-[15px] leading-snug text-steel">{x.b}</p>
+      </div>
+    </div>
+  ));
+
+  // The list in numbers: shares the screen above when it fits, otherwise moves to the next one.
+  const stats = (
     <div className={SCREEN}>
-      <Heading>Why it matters</Heading>
-      <ul className="space-y-2.5">
-        {[
-          {
-            t: 'Native plants hold our ecosystem together',
-            b: 'Local bees, butterflies and birds depend on plants that grew here first. A single native oak supports hundreds of insect species.',
-          },
-          {
-            t: 'Invasive plants crowd them out',
-            b: 'Species like buckthorn and garlic mustard spread fast, shade out wildflowers and leave woods and yards with less life.',
-          },
-          {
-            t: 'Neighbors can turn it around',
-            b: 'Finding invasives early and replacing them with natives is one of the most useful things a resident can do for local biodiversity.',
-          },
-        ].map((x) => (
-          <li key={x.t} className="card border-l-4 border-l-moss p-3">
-            <p className="text-[15px] font-semibold text-ink">{x.t}</p>
-            <p className="mt-0.5 text-[15px] leading-snug text-steel">{x.b}</p>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-3 grid grid-cols-2 border border-hair bg-white [@media(max-height:760px)]:hidden">
+      <div className="grid grid-cols-2 border border-hair bg-white">
         <div className="border-r border-hair px-3 py-2.5">
           <p className="font-mono text-[22px] font-semibold text-forest">{invasives.length}</p>
           <p className="text-[12px] leading-snug text-steel">invasive species on our community list</p>
@@ -119,10 +122,10 @@ export function HomePage({ onNavigate, user, online, onSignIn }: Props) {
     </div>
   );
 
-  // Screens 3-4: the five steps of a scan, three then two, so each screen fits a phone.
-  const workflow = chunk(WORKFLOW_STEPS, 3).map((group, gi) => (
-    <div key={gi} className={SCREEN}>
-      <Heading>How it works</Heading>
+  // The five steps of a scan, one small section each (heading on the first) so the Pager can fit them to the screen.
+  const workflow = chunk(WORKFLOW_STEPS, 1).map((group, gi) => (
+    <div key={gi} className={gi === 0 ? SCREEN : `${SCREEN} !pt-4`}>
+      {gi === 0 && <Heading>How it works</Heading>}
       <ol className="space-y-2.5">
         {group.map((step) => (
           <li key={step.n} className="card flex gap-3 p-3">
@@ -183,7 +186,11 @@ export function HomePage({ onNavigate, user, online, onSignIn }: Props) {
           </button>
         ))}
       </div>
-      <p className="mt-auto pt-4 text-[13px] leading-snug text-steel">
+    </div>
+  );
+  const exploreNote = (
+    <div className={SCREEN}>
+      <p className="mt-auto text-[13px] leading-snug text-steel">
         Currently serving {BRAND.region} only. Our invasive list is a community field reference, not a legal list. Confirm herbicide plans
         with your county forest preserve district or a licensed applicator.
       </p>
@@ -192,8 +199,9 @@ export function HomePage({ onNavigate, user, online, onSignIn }: Props) {
 
   return (
     <Pager
-      pages={[hero, why, ...workflow, access, explore]}
-      titles={['Welcome', 'Why it matters', 'How it works', 'How it works 2', 'Your access', 'Explore']}
+      pages={[hero, ...whyCards, stats, ...workflow, access, explore, exploreNote]}
+      titles={['Welcome', ...whyCards.map(() => 'Why it matters'), 'By the numbers', ...workflow.map(() => 'How it works'), 'Your access', 'Explore', 'Explore']}
+      solo={[0]}
     />
   );
 }

@@ -192,7 +192,7 @@ function Welcome({ online, options, onSignIn, onCreate, onCancel, onDone, onNavi
 
       {!online && (
         <Notice tone="rust" title="ACCOUNTS UNAVAILABLE">
-          This copy of the app isn’t connected to the server, so sign-in is off. You can still scan plants and read the guide.
+          Can’t reach NativeWatch right now, so sign-in is unavailable. Check your connection and try again. You can still read the guide and the invasive list.
         </Notice>
       )}
 

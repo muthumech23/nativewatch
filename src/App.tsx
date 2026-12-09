@@ -184,7 +184,7 @@ export default function App() {
 
   const gpsBadge = (
     <span
-      className={`font-mono text-[10px] tracking-wider ${
+      className={`font-mono text-[12px] tracking-wider ${
         location.source === 'gps' ? 'text-moss' : gpsStatus === 'locating' ? 'text-steel animate-blink' : 'text-steel-light'
       }`}
     >

@@ -4,7 +4,6 @@ import type { NativePlant, ScanRecord } from '../types';
 import { VerificationReceipt } from './VerificationReceipt';
 import { SpecimenPhoto } from './SpecimenPhoto';
 import { Pager, usePagerGo } from './Pager';
-import { chunk } from '../lib/chunk';
 import { TIER_LABEL, currentCounty, getReplacements, nativeSuggestions, useRegistry } from '../data/lakeCountyDatabase';
 import { formatLat, formatLng } from '../lib/geo';
 import type { SpecimenId } from '../data/specimens';
@@ -72,7 +71,7 @@ function NativeCard({ p }: { p: NativePlant }) {
           <p className="font-semibold text-ink">{p.commonName}</p>
           <p className="font-mono text-[13px] italic text-steel">{p.scientificName}</p>
         </div>
-        <span className="shrink-0 border border-moss px-1.5 py-0.5 font-mono text-[11px] tracking-wider text-moss">{p.form.toUpperCase()}</span>
+        <span className="shrink-0 border border-moss px-1.5 py-0.5 font-mono text-[12px] tracking-wider text-moss">{p.form.toUpperCase()}</span>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
         <span className="border border-hair bg-alabaster px-1.5 py-0.5 font-mono text-[12px] text-steel">☀ {p.sun}</span>
@@ -89,12 +88,17 @@ function NativeCard({ p }: { p: NativePlant }) {
   );
 }
 
-/** Button on the result screen that jumps to the first "more info" screen. */
-function MoreInfoButton({ target }: { target: number }) {
+/** Button on the result screen that jumps to the first "more info" screen. Secondary when a report button is shown. */
+function MoreInfoButton({ target, primary, label, short }: { target: number; primary: boolean; label: string; short: string }) {
   const go = usePagerGo();
   return (
-    <button type="button" onClick={() => go(target)} className="btn-primary min-h-[52px] w-full text-base">
-      More info: how to remove it safely →
+    <button
+      type="button"
+      onClick={() => go(target)}
+      className={primary ? 'btn-primary min-h-[52px] w-full text-base max-sm:[@media(max-height:700px)]:min-h-[44px] max-sm:[@media(max-height:700px)]:text-[15px]' : 'btn-outline w-full'}
+    >
+      <span className="max-sm:[@media(max-height:700px)]:hidden">{label}</span>
+      <span className="hidden max-sm:[@media(max-height:700px)]:inline">{short}</span>
     </button>
   );
 }
@@ -118,22 +122,18 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
 
   // Screen 1: the identification and the EDDMapS call to action.
   const resultPage = (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
-      <div className="flex items-center justify-between gap-2">
-        <button type="button" onClick={onNewScan} className="inline-flex min-h-[44px] items-center font-mono text-[13px] tracking-wider text-forest">
-          ← NEW SCAN
-        </button>
-        {identify.saved ? (
-          <span className="border border-moss px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wider text-moss">✓ SAVED TO ACCOUNT</span>
-        ) : !live ? (
-          <span className="border border-hair px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wider text-steel">PRACTICE RESULT</span>
-        ) : null}
-      </div>
-
-      <div className="card overflow-hidden">
-        <div className={`${banner.cls} px-4 py-2.5 font-mono text-[13px] font-bold tracking-[0.1em] text-white`}>{banner.text}</div>
-        <div className="flex gap-3 p-4">
-          <div className="h-24 w-[72px] shrink-0 overflow-hidden border border-hair bg-[#E9EFDC]">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8 max-sm:[@media(max-height:700px)]:gap-2 max-sm:[@media(max-height:700px)]:pt-3">
+      <div className="card shrink-0 overflow-hidden">
+        <div className={`${banner.cls} flex items-center justify-between gap-2 px-4 py-2.5 font-mono text-[13px] font-bold tracking-[0.1em] text-white`}>
+          <span className="min-w-0">{banner.text}</span>
+          {identify.saved ? (
+            <span className="shrink-0 border border-white/70 px-1.5 py-0.5 text-[12px]">✓ SAVED</span>
+          ) : !live ? (
+            <span className="shrink-0 border border-white/70 px-1.5 py-0.5 text-[12px]">PRACTICE</span>
+          ) : null}
+        </div>
+        <div className="flex gap-3 p-4 max-sm:[@media(max-height:700px)]:p-3">
+          <div className="h-24 w-[72px] shrink-0 overflow-hidden border border-hair bg-[#E9EFDC] max-sm:[@media(max-height:700px)]:h-16 max-sm:[@media(max-height:700px)]:w-12">
             {scan.thumbnail ? (
               <img src={scan.thumbnail} alt="" className="h-full w-full object-cover" />
             ) : scan.specimenId ? (
@@ -143,10 +143,10 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
           <div className="min-w-0 flex-1">
             <h2 className="text-[22px] font-semibold leading-tight text-ink">{invasive?.commonName ?? registry.native?.commonName ?? identify.best.commonName}</h2>
             <p className="mt-0.5 font-mono text-[15px] italic text-steel">{identify.best.scientificName}</p>
-            {identify.best.family && <p className="font-mono text-[13px] text-steel">{identify.best.family}</p>}
+            {identify.best.family && <p className="font-mono text-[13px] text-steel max-sm:[@media(max-height:700px)]:hidden">{identify.best.family}</p>}
           </div>
         </div>
-        <div className="border-t border-hair px-4 py-3">
+        <div className="border-t border-hair px-4 py-3 max-sm:[@media(max-height:700px)]:py-2">
           <div className="flex items-baseline justify-between">
             <span className="label">Pl@ntNet match</span>
             <span className="font-mono text-lg font-bold text-ink">{(conf * 100).toFixed(1)}%</span>
@@ -154,28 +154,30 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
           <div className="mt-1.5 h-1.5 w-full bg-hair" aria-hidden="true">
             <div className={`h-full ${conf >= REPORT_THRESHOLD ? 'bg-forest' : 'bg-steel-light'}`} style={{ width: `${Math.min(100, conf * 100)}%` }} />
           </div>
-          <div className="relative mt-0.5 h-4 font-mono text-[11px] text-steel">
+          <div className="relative mt-0.5 h-4 font-mono text-[12px] text-steel max-sm:[@media(max-height:700px)]:hidden">
             <span className="absolute whitespace-nowrap -translate-x-1/2" style={{ left: '75%' }}>▲ 75% REPORT</span>
           </div>
           {invasive && <p className="mt-2 font-mono text-[13px] font-medium tracking-wider text-rust">{TIER_LABEL[invasive.tier]}</p>}
         </div>
+        <div className="flex items-baseline justify-between gap-3 border-t border-hair px-4 py-2 text-[13px] text-steel">
+          <span className="min-w-0 truncate">{location.label}</span>
+          <span className="shrink-0 font-mono">{ts.toLocaleTimeString([], { timeStyle: 'short' })}</span>
+        </div>
       </div>
-
-      {registry.status === 'invasive' && <MoreInfoButton target={1} />}
 
       {registry.status === 'invasive' &&
         (canReport && !signedIn ? (
           <div className="card border-l-4 border-l-forest p-3 text-[15px] text-ink">
             <p className="font-mono text-[13px] font-bold tracking-wider text-forest">SIGN IN TO REPORT THIS SIGHTING</p>
-            <p className="mt-1 text-steel">Reporting invasive plants and saving scans need a free account.</p>
-            <button type="button" onClick={onSignIn} className="btn-primary mt-3 w-full">
+            <p className="mt-1 text-steel max-sm:[@media(max-height:700px)]:hidden">Reporting invasive plants and saving scans need a free account.</p>
+            <button type="button" onClick={onSignIn} className="btn-primary mt-3 w-full max-sm:[@media(max-height:700px)]:mt-2">
               Sign In or Create Account
             </button>
           </div>
         ) : registry.status === 'invasive' && conf >= REPORT_THRESHOLD && !live ? (
           <div className="card border-l-4 border-l-steel p-3 text-[15px] text-ink">
             <p className="font-mono text-[13px] font-bold tracking-wider text-steel">PRACTICE RESULT — NOT REPORTABLE</p>
-            <p className="mt-1 text-steel">This was a demo or test specimen result, not a real identification. Scan a real plant to report it.</p>
+            <p className="mt-1 text-steel max-sm:[@media(max-height:700px)]:hidden">This was a demo or test specimen result, not a real identification. Scan a real plant to report it.</p>
           </div>
         ) : canReport ? (
           reported ? (
@@ -188,11 +190,30 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
         ) : (
           <div className="card border-l-4 border-l-steel p-3 text-[15px] text-ink">
             <p className="font-mono text-[13px] font-bold tracking-wider text-steel">CONFIDENCE BELOW 75% — REPORT LOCKED</p>
-            <p className="mt-1 text-steel">Retake a closer photo showing leaves plus flowers or fruit before reporting to EDDMapS.</p>
+            <p className="mt-1 text-steel max-sm:[@media(max-height:700px)]:hidden">Retake a closer photo showing leaves plus flowers or fruit before reporting to EDDMapS.</p>
           </div>
         ))}
 
-      <div className="mt-auto pt-2 text-center">
+      {/* Short phones: the two buttons side by side, with shorter labels, so the screen still fits. */}
+      <div className="mt-auto grid gap-2 max-sm:[@media(max-height:700px)]:grid-cols-2">
+        <MoreInfoButton
+          target={1}
+          primary={registry.status === 'invasive' && !(canReport && signedIn && !reported)}
+          label={
+            registry.status === 'invasive'
+              ? 'How to remove it safely →'
+              : registry.status === 'native'
+                ? 'Why to keep it, and what grows well with it →'
+                : 'What this result means →'
+          }
+          short="Details →"
+        />
+        <button type="button" onClick={onNewScan} className="btn-outline w-full">
+          <span className="max-sm:[@media(max-height:700px)]:hidden">Scan Another Plant</span>
+          <span className="hidden max-sm:[@media(max-height:700px)]:inline">New scan</span>
+        </button>
+      </div>
+      <div className="text-center">
         <PoweredByPlantNet />
       </div>
     </div>
@@ -336,32 +357,28 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
         ),
       });
     }
-    chunk(steps, 2).forEach((group, gi) => {
-      middle.push({
-        title: gi === 0 ? 'Remove it' : `Remove it ${gi + 1}`,
-        node: (
-          <div className={SCREEN}>
-            <Section n="4" title={gi === 0 ? 'How to remove it safely' : 'How to remove it (continued)'}>
-              {gi === 0 && (
-                <div className="card border-l-4 border-l-forest p-3">
-                  <p className="label">Best timing</p>
-                  <p className="mt-0.5 text-[15px] text-ink">{invasive.bestTiming}</p>
-                </div>
-              )}
-              <ol className={`${gi === 0 ? 'mt-2' : ''} space-y-2`}>
-                {group.map((st) => (
-                  <li key={st} className="card flex gap-3 p-3">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center bg-forest font-mono text-[13px] text-white">
-                      {String(steps.indexOf(st) + 1).padStart(2, '0')}
-                    </span>
-                    <span className="text-[15px] leading-snug text-ink">{st}</span>
-                  </li>
-                ))}
-              </ol>
-            </Section>
-          </div>
-        ),
-      });
+    // One small section per step (heading and timing with the first) so the Pager fits as many as the screen holds.
+    const stepCard = (st: string, i: number) => (
+      <div className="card flex gap-3 p-3">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center bg-forest font-mono text-[13px] text-white">{String(i + 1).padStart(2, '0')}</span>
+        <span className="text-[15px] leading-snug text-ink">{st}</span>
+      </div>
+    );
+    middle.push({
+      title: 'Remove it',
+      node: (
+        <div className={SCREEN}>
+          <Section n="4" title="How to remove it safely">
+            <div className="card border-l-4 border-l-forest p-3">
+              <p className="label">Best timing</p>
+              <p className="mt-0.5 text-[15px] text-ink">{invasive.bestTiming}</p>
+            </div>
+          </Section>
+        </div>
+      ),
+    });
+    steps.forEach((st, i) => {
+      middle.push({ title: 'Remove it', node: <div className={SCREEN}>{stepCard(st, i)}</div> });
     });
     middle.push({
       title: 'Disposal',
@@ -384,20 +401,15 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
         </div>
       ),
     });
-    chunk(replacements, 1).forEach((group, gi) => {
+    replacements.forEach((p, gi) => {
+      const card = (
+        <ul>
+          <NativeCard p={p} />
+        </ul>
+      );
       middle.push({
-        title: gi === 0 ? 'Plant instead' : `Plant instead ${gi + 1}`,
-        node: (
-          <div className={SCREEN}>
-            <Section n="6" title={gi === 0 ? 'Native plants to use instead' : 'Native plants (continued)'}>
-              <ul className="space-y-2">
-                {group.map((p) => (
-                  <NativeCard key={p.id} p={p} />
-                ))}
-              </ul>
-            </Section>
-          </div>
-        ),
+        title: 'Plant instead',
+        node: <div className={SCREEN}>{gi === 0 ? <Section n="6" title="Native plants to use instead">{card}</Section> : card}</div>,
       });
     });
     middle.push({
@@ -476,5 +488,6 @@ export function DiagnosticReport({ scan, reported, signedIn, onSignIn, onReport,
   const pages: ReactNode[] = [resultPage, ...middle.map((m) => m.node), receiptPage, locationPage];
   const titles = ['Result', ...middle.map((m) => m.title), 'Receipt', 'Location'];
 
-  return <Pager pages={pages} titles={titles} />;
+  // The result screen stands alone: its actions stay at the bottom, and nothing else competes with the answer.
+  return <Pager pages={pages} titles={titles} solo={[0]} />;
 }

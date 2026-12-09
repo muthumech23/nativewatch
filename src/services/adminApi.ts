@@ -167,7 +167,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 function needSupabase() {
-  if (!supabase) throw new ApiError('Sign-in is not set up in this copy of the app.', 0);
+  if (!supabase) throw new ApiError('Sign-in isn’t available right now. Please try again later.', 0);
   return supabase;
 }
 

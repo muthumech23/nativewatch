@@ -39,7 +39,7 @@ export function VerificationReceipt({ phase, identify, registry, error }: Props)
     <div className="card divide-y divide-hair">
       <div className="flex items-center justify-between px-4 py-2">
         <span className="label">Verification Receipt</span>
-        {identify?.mode === 'demo' && <span className="font-mono text-[12px] tracking-wider text-steel">OFFLINE DEMO</span>}
+        {identify?.mode === 'demo' && <span className="font-mono text-[12px] tracking-wider text-steel">PRACTICE</span>}
         {identify?.mode === 'live' && <span className="font-mono text-[12px] tracking-wider text-moss">LIVE API</span>}
       </div>
 

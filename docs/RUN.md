@@ -21,7 +21,7 @@ Fill in section 1 of `.env`: `DATABASE_URL`, the Supabase URL and keys (includin
 | Production-style | `npm run build` then `npm start` (set `NODE_ENV=production` values or use `npm run server` for relaxed checks) | trying the single-process deploy |
 | Tests | `npm test` (17 tests, needs `initdb`/`pg_ctl` from a local Postgres install) | before every commit |
 
-On first start the server applies `supabase/migrations/0001_init.sql` and seeds the Lake list and a Cook starter list (Cook needs real review). Sign up in the app with the `OWNER_EMAIL` address to get the Admin console.
+On start the server applies any new files in `supabase/migrations/` (in number order, each once — recorded in the `schema_migrations` table) and on first start seeds the Lake list and a Cook starter list (Cook needs real review). Sign up in the app with the `OWNER_EMAIL` address to get the Admin console.
 
 ## 4. Useful commands
 | Task | Command |

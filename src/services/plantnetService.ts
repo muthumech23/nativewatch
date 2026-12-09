@@ -15,7 +15,15 @@ import { adminApi, identifyViaServer, serverAvailable } from './adminApi';
  *   3. A key pasted in the Guide tab (stored only in this browser). With no key — or if the API cannot
  * be reached from the current host — the service falls back to a clearly
  * labelled offline demo result so the rest of the pipeline can be tested.
+ *
+ * Steps 2 and 3 and every demo result are development-only. Store and web builds use the server only, and a scan that
+ * can't be identified shows an error: people act on these results, so the app never makes one up.
  */
+
+/** Development builds (npm run dev), or a build made with VITE_DEMO_MODE=true for a self-contained preview. */
+export const DEMO_FALLBACK = import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === 'true';
+
+const OFFLINE_MESSAGE = 'Couldn’t reach the plant identification service. Check your connection and try again.';
 
 export const PLANTNET_ENDPOINT = 'https://my-api.plantnet.org/v2/identify/all';
 const KEY_STORAGE = 'ir96.plantnetKey';
@@ -92,7 +100,10 @@ async function parseResponse(res: Response, mode: 'live'): Promise<IdentifyResul
   if (res.status === 404) {
     throw new Error('Pl@ntNet found no plant match in this photo');
   }
-  if (!res.ok) throw new Error(`Pl@ntNet returned HTTP ${res.status}`);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: unknown };
+    throw new Error(typeof body.error === 'string' && body.error ? body.error : `Plant identification failed (HTTP ${res.status}). Try again.`);
+  }
   const data = (await res.json()) as PlantNetApiResponse;
   const results = (data.results ?? []).map(toMatch);
   if (!results.length) throw new Error('Pl@ntNet returned no candidates');
@@ -152,8 +163,12 @@ export async function identifyPlant({ image, specimenId, location, signal }: Ide
   if (!image) throw new Error('No image supplied');
 
   // 1. Server proxy with an admin-managed key.
-  if (await serverAvailable()) {
+  const online = await serverAvailable();
+  if (!online && !DEMO_FALLBACK) throw new Error(OFFLINE_MESSAGE);
+  if (online) {
     const cfg = await adminApi.config().catch(() => null);
+    if (!cfg && !DEMO_FALLBACK) throw new Error(OFFLINE_MESSAGE);
+    if (cfg && !cfg.plantnet.active && !DEMO_FALLBACK) throw new Error('Plant identification isn’t set up on the server yet. Please try again later.');
     if (cfg?.plantnet.active) {
       try {
         const where = location ? { lat: location.lat, lng: location.lng, site: location.label, county: getCountyId() } : undefined;
@@ -162,12 +177,13 @@ export async function identifyPlant({ image, specimenId, location, signal }: Ide
           const body = (await res.json().catch(() => ({}))) as { error?: string };
           throw new ScanLimitError(body.error || 'Too many scans — wait a minute.');
         }
-        if (res.status !== 503) return await parseResponse(res, 'live');
+        if (res.status !== 503 || !DEMO_FALLBACK) return await parseResponse(res, 'live');
       } catch (err) {
         if (signal?.aborted || err instanceof ScanLimitError) throw err;
         // Only fall back to a demo result when the server itself can't be reached. A Pl@ntNet or server error is shown
         // to the person (and admins) instead of being hidden behind a fake result.
         if (err instanceof TypeError) {
+          if (!DEMO_FALLBACK) throw new Error(OFFLINE_MESSAGE);
           return simulateForUpload(image, 'Could not reach the NativeWatch server — offline demo result');
         }
         throw err;
