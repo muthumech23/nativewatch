@@ -76,11 +76,16 @@ export async function startFakeAuth(port = 0) {
         return send(200, { access_token: token, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: u.id, email: u.email, aud: 'authenticated', user_metadata: body.data ?? {} } });
       }
       if (req.method === 'POST' && url.pathname === '/auth/v1/admin/users') {
-        const u = { id: randomUUID(), email: body.email, password: body.password };
+        const u = { id: randomUUID(), email: body.email, password: body.password, verified: body.email_confirm === true };
         users.set(u.id, u);
         return send(200, { id: u.id, email: u.email });
       }
       const m = /^\/auth\/v1\/admin\/users\/([^/]+)$/.exec(url.pathname);
+      if (m && req.method === 'GET') {
+        const u = users.get(m[1]);
+        if (!u) return send(404, { code: 404, msg: 'User not found' });
+        return send(200, { id: u.id, email: u.email, aud: 'authenticated', email_confirmed_at: u.verified ? new Date().toISOString() : null, user_metadata: {}, app_metadata: {} });
+      }
       if (m && req.method === 'PUT') {
         const u = users.get(m[1]);
         if (u && body.password) u.password = body.password;
@@ -142,8 +147,15 @@ export async function startServer(extraEnv = {}) {
           url,
           stop,
           auth,
-          /** Authorization headers for a signed-in person (the server creates their profile on first use). */
-          as: (email, opts = {}) => ({ authorization: `Bearer ${mintToken(auth.url, { email, ...opts }).token}` }),
+          /**
+           * Authorization headers for a signed-in person (the server creates their profile on first use). The person is
+           * also registered with the fake Supabase Auth, with a verified email unless `verified: false`.
+           */
+          as: (email, { verified = true, ...opts } = {}) => {
+            const t = mintToken(auth.url, { email, ...opts });
+            if (!auth.users.has(t.id)) auth.users.set(t.id, { id: t.id, email, verified });
+            return { authorization: `Bearer ${t.token}` };
+          },
         };
       }
     } catch {

@@ -72,8 +72,8 @@ export function AboutPage({ onNavigate }: Props) {
         </ul>
         <p className="mt-3 text-[13px] leading-snug text-steel">
           {registry.source === 'server' ? `List last updated ${registry.revision}.` : 'Showing the offline copy of the list.'} Plant
-          identification is provided by Pl@ntNet. Where no Pl@ntNet key is configured, the
-          scanner returns clearly labelled demo results that are not real identifications.
+          identification is provided by Pl@ntNet. Field Test Specimens are practice scans with saved reference results; every
+          scan of your own photo is a real Pl@ntNet identification.
         </p>
         <PoweredByPlantNet className="mt-2" />
       </Block>
@@ -94,8 +94,13 @@ export function AboutPage({ onNavigate }: Props) {
           <Bullet>EDDMapS receipts and photo thumbnails stay in your browser. You can export or clear them in the Field Log.</Bullet>
         </ul>
       </Block>
+    </div>
+  );
 
-      <div className="mt-auto grid gap-2 pt-6 sm:grid-cols-2">
+  // Next steps: with the section above when it fits.
+  const next = (
+    <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-5 sm:pb-8">
+      <div className="mt-auto grid gap-2 sm:grid-cols-2">
         <button type="button" className="btn-primary w-full" onClick={() => onNavigate('scanner')}>
           Start a Scan
         </button>
@@ -110,7 +115,7 @@ export function AboutPage({ onNavigate }: Props) {
     </div>
   );
 
-  return <Pager pages={[story, work, who, sources, data]} titles={['Our mission', 'What we do', 'Who we are', 'Data sources', 'Your data']} />;
+  return <Pager pages={[story, work, who, sources, data, next]} titles={['Our mission', 'What we do', 'Who we are', 'Data sources', 'Your data', 'Next steps']} />;
 }
 
 function Block({ title, children, first = false }: { title: string; children: ReactNode; first?: boolean }) {

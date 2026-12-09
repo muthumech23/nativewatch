@@ -190,7 +190,7 @@ export function SpeciesPanel({ onChanged }: { onChanged: () => void }) {
                   <span className={`block truncate text-[15px] font-medium ${s.active ? 'text-ink' : 'text-steel-light line-through'}`}>{s.commonName}</span>
                   <span className="block truncate font-mono text-[13px] italic text-steel">{s.scientificName}</span>
                 </span>
-                {!s.active && <span className="shrink-0 border border-hair px-1.5 py-0.5 font-mono text-[11px] text-steel">PAUSED</span>}
+                {!s.active && <span className="shrink-0 border border-hair px-1.5 py-0.5 font-mono text-[12px] text-steel">PAUSED</span>}
                 <span className="font-mono text-[15px] text-steel">→</span>
               </button>
             </li>
@@ -679,7 +679,7 @@ export function CountiesPanel({ onChanged }: { onChanged: () => void }) {
               <p className="font-medium text-ink">
                 {c.name}, {c.state}
               </p>
-              <span className={`border px-1.5 py-0.5 font-mono text-[11px] ${c.active ? 'border-moss text-moss' : 'border-hair text-steel'}`}>{c.active ? 'ACTIVE' : 'HIDDEN'}</span>
+              <span className={`border px-1.5 py-0.5 font-mono text-[12px] ${c.active ? 'border-moss text-moss' : 'border-hair text-steel'}`}>{c.active ? 'ACTIVE' : 'HIDDEN'}</span>
             </div>
             <p className="mt-0.5 font-mono text-[12px] text-steel">LIST: {c.listStatus === 'verified' ? 'VERIFIED' : 'STARTER (NEEDS REVIEW)'}</p>
             <div className="mt-2 grid grid-cols-2 gap-2">

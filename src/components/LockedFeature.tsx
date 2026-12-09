@@ -34,7 +34,7 @@ export function LockedFeature({ title, benefits, online, onSignIn, onBack }: Pro
       </div>
       {!online && (
         <p className="border border-rust bg-rust-50 p-3 text-[15px] text-rust">
-          This copy of the app isn’t connected to the server, so sign-in is unavailable right now.
+          Can’t reach NativeWatch right now, so sign-in is unavailable. Check your connection and try again.
         </p>
       )}
       <div className="mt-auto space-y-2">

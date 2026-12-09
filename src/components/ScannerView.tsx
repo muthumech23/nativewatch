@@ -178,7 +178,10 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
             : 'DEFAULT SITE';
 
   // While a scan is running, the viewfinder shrinks so the verification receipt fits on the same screen.
-  const viewfinderSize = phase ? 'h-[min(26dvh,230px)]' : 'h-[min(38dvh,380px)]';
+  // Short phones (iPhone SE and similar, under 700px tall) get a smaller viewfinder so the screen still fits without scrolling.
+  const viewfinderSize = phase
+    ? 'h-[min(26dvh,230px)] max-sm:[@media(max-height:700px)]:h-[22dvh]'
+    : 'h-[min(38dvh,380px)] max-sm:[@media(max-height:700px)]:h-[28dvh] max-sm:[@media(max-height:660px)]:!h-[24dvh]';
 
   const viewfinder = (
     <div className={`relative w-full shrink-0 overflow-hidden border border-ink bg-ink sm:mx-auto sm:h-auto sm:aspect-[3/4] sm:max-w-md ${viewfinderSize}`}>
@@ -200,12 +203,12 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
             <p className="text-[15px] text-white/85">Opening camera…</p>
           ) : (
             <>
-              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#B8D98A" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg width="40" height="40" className="max-sm:[@media(max-height:700px)]:hidden" viewBox="0 0 24 24" fill="none" stroke="#B8D98A" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14Z" />
                 <path d="M5 19 13 11" />
               </svg>
               <p className="text-[17px] font-semibold text-white">Ready to scan</p>
-              <p className="text-[14px] leading-snug text-white/80">Photograph one leaf, flower or stem up close, then tap “Take Photo &amp; Scan” below.</p>
+              <p className="text-[14px] leading-snug text-white/80 max-sm:[@media(max-height:700px)]:hidden">Photograph one leaf, flower or stem up close, then tap “Take Photo &amp; Scan” below.</p>
               <button type="button" onClick={startCamera} className="min-h-[44px] text-[13px] text-white/70 underline underline-offset-2">
                 Or aim with a live viewfinder
               </button>
@@ -242,10 +245,11 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
 
   // Screen 1 while idle: the camera and the capture buttons.
   const scanPage = (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8">
-      <div className="flex items-start justify-between gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-4 sm:pb-8 max-sm:[@media(max-height:700px)]:gap-2 max-sm:[@media(max-height:700px)]:pt-3 max-sm:[@media(max-height:660px)]:!gap-1.5 max-sm:[@media(max-height:660px)]:!pb-2">
+      {/* While a scan runs on a short phone, the heading makes room for the verification receipt. */}
+      <div className={`flex items-start justify-between gap-2 ${phase ? 'max-sm:[@media(max-height:700px)]:hidden' : ''}`}>
         <div>
-          <p className="label">{county.name}, {county.state} // Plant Scanner</p>
+          <p className="label max-sm:[@media(max-height:660px)]:hidden">{county.name}, {county.state} // Plant Scanner</p>
           <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-tight text-forest">Scan any plant</h1>
         </div>
         <PoweredByPlantNet className="shrink-0" />
@@ -317,7 +321,7 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
                 <span className="block text-[15px] font-semibold text-ink">{s.commonName}</span>
                 <span className="block font-mono text-[13px] italic text-steel">{s.scientificName}</span>
                 <span
-                  className={`mt-1 inline-block border px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wider ${
+                  className={`mt-1 inline-block border px-1.5 py-0.5 font-mono text-[12px] font-bold tracking-wider ${
                     s.role === 'Invasive' ? 'border-rust text-rust' : 'border-moss text-moss'
                   }`}
                 >
@@ -401,5 +405,6 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
   const pages = phase ? [scanPage] : [scanPage, ...specimenPages, locationPage];
   const titles = phase ? ['Scan'] : ['Scan', ...specimenGroups.map((_, i) => (i === 0 ? 'Specimens' : `Specimens ${i + 1}`)), 'Location'];
 
-  return <Pager pages={pages} titles={titles} />;
+  // The camera screen always stands alone, so its buttons stay at the bottom where a thumb expects them.
+  return <Pager pages={pages} titles={titles} solo={[0]} />;
 }

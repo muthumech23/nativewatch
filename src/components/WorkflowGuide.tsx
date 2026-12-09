@@ -14,7 +14,7 @@ export const WORKFLOW_STEPS: Step[] = [
   {
     n: '01',
     title: 'Scan',
-    body: 'Users take a picture of a plant using our app.',
+    body: 'Take a photo of a plant with the app.',
     detail: 'Frame leaves, flowers or fruit inside the reticle. GPS coordinates are captured automatically so every sighting is mapped.',
     icon: (
       <svg viewBox="0 0 48 48" className="h-10 w-10" {...stroke}>
@@ -40,7 +40,7 @@ export const WORKFLOW_STEPS: Step[] = [
   {
     n: '03',
     title: 'Report',
-    body: 'If an invasive plant is identified with sufficient confidence, the app helps users submit a report to EDDMapS.',
+    body: 'If an invasive plant is identified with sufficient confidence, the app helps you report it to EDDMapS.',
     detail: 'Signed in, with a live identification at 75% confidence or higher, a pre-filled EDDMapS report sheet opens with your coordinates, species and infestation density.',
     icon: (
       <svg viewBox="0 0 48 48" className="h-10 w-10" {...stroke}>
@@ -52,7 +52,7 @@ export const WORKFLOW_STEPS: Step[] = [
   {
     n: '04',
     title: 'Native Plant Suggestions',
-    body: 'The app recommends helpful native plants that homeowners can use to replace invasive plants.',
+    body: 'The app suggests native plants you can grow in place of the invasive ones you remove.',
     detail: 'Each invasive comes with native Illinois replacements matched to sun, soil and the wildlife they support.',
     icon: (
       <svg viewBox="0 0 48 48" className="h-10 w-10" {...stroke}>
@@ -66,7 +66,7 @@ export const WORKFLOW_STEPS: Step[] = [
     n: '05',
     title: 'Help the Community',
     body: 'Our goal is to make invasive plant identification easier, prevent their spread, and help native plants thrive across Lake and Cook County.',
-    detail: 'Every report adds a data point that helps the your county forest preserve district and neighbors target removal where it matters most.',
+    detail: 'Every report adds a data point that helps your county forest preserve district and neighbors target removal where it matters most.',
     icon: (
       <svg viewBox="0 0 48 48" className="h-10 w-10" {...stroke}>
         <circle cx="16" cy="16" r="5" />

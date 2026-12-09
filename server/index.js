@@ -8,8 +8,8 @@ import { createRemoteJWKSet, decodeJwt, jwtVerify } from 'jose';
 import { createClient } from '@supabase/supabase-js';
 import { readFileSync } from 'node:fs';
 import { config } from './config.js';
-import { audit, db, newId, now } from './db.js';
-import { appUsage, checkScan, guestRemaining, limits, purgeOldCounters } from './quota.js';
+import { audit, db, newId, now, sql } from './db.js';
+import { appUsage, guestRemaining, limits, purgeOldCounters, reserveScan } from './quota.js';
 import { emailConfigured, sendMail, templates } from './mailer.js';
 import { draftSpecies, LlmError, llmSpend } from './llm.js';
 import {
@@ -27,7 +27,7 @@ import {
   rowToEntry,
   slugify,
 } from './registry.js';
-import { clean, decryptSecret, encryptSecret, isEmail, rateLimiter } from './security.js';
+import { clean, decryptSecret, encryptSecret, isEmail, purgeRateLimits, rateLimiter } from './security.js';
 
 const PLANTNET_ENDPOINT = (!config.production && process.env.PLANTNET_TEST_ENDPOINT) || 'https://my-api.plantnet.org/v2/identify/all';
 const app = express();
@@ -79,6 +79,7 @@ app.set('trust proxy', 1);
 /**
  * Access comes from .env, not from the database: OWNER_EMAIL is the owner, anyone listed in ADMIN_EMAILS is an
  * admin, and every other account is a member. Computed on each request, so editing .env and restarting changes access.
+ * Owner and admin also need a verified email (see roleOf), so nobody gets access by signing up with someone else's address.
  */
 const roleFor = (email) =>
   email === config.ownerEmail ? 'owner' : config.adminEmails.has(email) || (config.demoPinEnabled && email === config.demoEmail) ? 'admin' : 'member';
@@ -89,7 +90,7 @@ const publicUser = (u) =>
     id: u.id,
     email: u.email,
     name: u.name,
-    role: roleFor(u.email),
+    role: u.role,
     status: u.status,
     createdAt: u.created_at,
     lastLoginAt: u.last_login_at,
@@ -121,6 +122,37 @@ async function verifyAccessToken(token) {
   }
 }
 
+/**
+ * Whether Supabase Auth has confirmed this person owns their email address. Checked with the service key (the access
+ * token alone doesn't say), cached briefly. Fails closed: if Supabase can't be asked, the answer is no.
+ */
+const verifiedCache = new Map();
+async function emailVerified(id, email) {
+  if (!adminClient) return !config.production; // local development without a service key
+  const hit = verifiedCache.get(id);
+  if (hit && hit.email === email && hit.until > Date.now()) return hit.ok;
+  let ok = false;
+  try {
+    const { data } = await adminClient.auth.admin.getUserById(id);
+    const u = data?.user;
+    ok = Boolean(u && String(u.email || '').toLowerCase() === email && (u.email_confirmed_at || u.confirmed_at));
+  } catch (err) {
+    console.error('[auth] could not check email verification:', err.message);
+  }
+  if (verifiedCache.size > 5000) verifiedCache.clear();
+  verifiedCache.set(id, { email, ok, until: Date.now() + (ok ? 10 * 60_000 : 60_000) });
+  return ok;
+}
+
+/** The person's role, downgraded to member when an owner/admin address isn't verified. */
+async function roleOf(u) {
+  const role = roleFor(u.email);
+  if (role === 'member') return role;
+  if (await emailVerified(u.id, u.email)) return role;
+  console.warn(`[auth] ${u.email} matches an admin address but is not verified — treated as a member`);
+  return 'member';
+}
+
 /** The profile for a verified token, created on a person's first request. */
 async function profileFor(payload) {
   const email = String(payload.email || '').trim().toLowerCase();
@@ -130,6 +162,10 @@ async function profileFor(payload) {
     const meta = payload.user_metadata ?? {};
     const name = clean(meta.name || meta.full_name, 120) || email.split('@')[0];
     // Supabase Auth is the source of truth: a profile left over from an account that was deleted and re-created goes.
+    // Only for a verified address, so an unverified sign-up can never remove someone else's profile and scans.
+    if (await db.prepare('SELECT 1 AS x FROM profiles WHERE email = ? AND id <> ?').get(email, payload.sub)) {
+      if (!(await emailVerified(payload.sub, email))) return null;
+    }
     await db.prepare('DELETE FROM profiles WHERE email = ? AND id <> ?').run(email, payload.sub);
     await db
       .prepare('INSERT INTO profiles (id, email, name, status, created_at, last_login_at) VALUES (?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING')
@@ -196,10 +232,12 @@ app.use('/api', async (req, res, next) => {
   if (m) {
     const payload = await verifyAccessToken(m[1]);
     if (payload) {
-      const demo = payload.session_id ? await db.prepare('SELECT expires_at FROM demo_sessions WHERE session_id = ?').get(String(payload.session_id)) : null;
-      if (!demo || demo.expires_at > now()) {
+      // The demo account only works inside a session the server started, until it expires.
+      const isDemo = String(payload.email || '').trim().toLowerCase() === config.demoEmail;
+      const demo = isDemo && payload.session_id ? await db.prepare('SELECT expires_at FROM demo_sessions WHERE session_id = ?').get(String(payload.session_id)) : null;
+      if (!isDemo || (config.demoPinEnabled && demo && demo.expires_at > now())) {
         const u = await profileFor(payload);
-        if (u && u.status === 'active') req.user = u;
+        if (u && u.status === 'active') req.user = { ...u, role: await roleOf(u) };
       }
     }
   }
@@ -210,18 +248,16 @@ const requireUser = async (req, res, next) => (req.user ? next() : res.status(40
 const requireAdmin = async (req, res, next) => {
   if (!req.user) return res.status(401).json({ error: 'Sign in required.' });
   if (isNativeClient(req)) return res.status(403).json({ error: 'Admin tools are available on the web app only.' });
-  return isAdminRole(roleFor(req.user.email)) ? next() : res.status(403).json({ error: 'Admin access required.' });
+  return isAdminRole(req.user.role) ? next() : res.status(403).json({ error: 'Admin access required.' });
 };
 const requireOwner = async (req, res, next) => {
   if (!req.user) return res.status(401).json({ error: 'Sign in required.' });
   if (isNativeClient(req)) return res.status(403).json({ error: 'Admin tools are available on the web app only.' });
-  return roleFor(req.user.email) === 'owner' ? next() : res.status(403).json({ error: 'Owner access required.' });
+  return req.user.role === 'owner' ? next() : res.status(403).json({ error: 'Owner access required.' });
 };
 
 const json = express.json({ limit: '32kb' });
-const signupLimit = rateLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
-const loginLimit = rateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
-const identifyLimit = rateLimiter({ windowMs: 60 * 1000, max: 20 });
+const identifyLimit = rateLimiter({ name: 'identify', windowMs: 60 * 1000, max: 20 });
 
 // ---------------------------------------------------------------------------
 // Public endpoints
@@ -298,23 +334,36 @@ async function saveScan(user, plantnet, q) {
 
 // Pl@ntNet proxy: the key never leaves the server. Signed-in people's scans are saved to their account.
 app.post('/api/identify', express.raw({ type: 'image/*', limit: '8mb' }), async (req, res) => {
-  if (!identifyLimit(req.ip)) return res.status(429).json({ error: 'Too many scans — wait a minute.' });
+  if (!(await identifyLimit(req.ip))) return res.status(429).json({ error: 'Too many scans — wait a minute.' });
   const key = await activePlantnetKey();
   if (!key) return res.status(503).json({ error: 'No Pl@ntNet key is configured.' });
   if (!req.body?.length) return res.status(400).json({ error: 'Send the photo as an image/* request body.' });
-  const quota = await checkScan({ user: req.user, deviceId: clean(req.get('x-device-id'), 64), ip: req.ip });
+  const quota = await reserveScan({ user: req.user, deviceId: clean(req.get('x-device-id'), 64), ip: req.ip });
   if (!quota.ok) return res.status(quota.status).json({ error: quota.error });
+  // Pl@ntNet processed the photo when it answered with results or "no plant found" (404). Anything else (network error,
+  // timeout, bad key, their own limit, 5xx) gives the scan back.
+  let refunded = false;
+  const refund = async () => {
+    if (refunded) return;
+    refunded = true;
+    await quota.refund().catch((err) => console.error('[quota] refund failed:', err.message));
+  };
   try {
-    await quota.commit();
     const form = new FormData();
     form.append('images', new Blob([req.body], { type: req.get('content-type') || 'image/jpeg' }), 'capture.jpg');
     form.append('organs', 'auto');
     const url = `${PLANTNET_ENDPOINT}?api-key=${encodeURIComponent(key.value)}&lang=en&nb-results=5&include-related-images=false`;
-    const upstream = await fetch(url, { method: 'POST', body: form });
+    const upstream = await fetch(url, { method: 'POST', body: form, signal: AbortSignal.timeout(30_000) });
     if (key.id) {
       await db.prepare('UPDATE api_keys SET last_used_at = ?, use_count = use_count + 1 WHERE id = ?').run(now(), key.id);
     }
     const body = await upstream.text();
+    if (!upstream.ok && upstream.status !== 404) {
+      // Their 401/429/5xx would read as "sign in" or "your limit" in the app, so it gets a plain "unavailable" instead.
+      console.error(`[identify] Pl@ntNet answered HTTP ${upstream.status}: ${body.slice(0, 200)}`);
+      await refund();
+      return res.status(502).json({ error: 'Plant identification is unavailable right now. Please try again in a few minutes.' });
+    }
     if (upstream.ok && req.user) {
       try {
         const data = JSON.parse(body);
@@ -326,15 +375,19 @@ app.post('/api/identify', express.raw({ type: 'image/*', limit: '8mb' }), async 
     }
     res.status(upstream.status).type('application/json').send(body);
   } catch (err) {
-    res.status(502).json({ error: `Pl@ntNet unreachable: ${err.message}` });
+    console.error('[identify] Pl@ntNet request failed:', err.name, err.message);
+    await refund();
+    const timedOut = err.name === 'TimeoutError';
+    res.status(timedOut ? 504 : 502).json({ error: timedOut ? 'Pl@ntNet took too long to answer. Try again.' : 'Pl@ntNet could not be reached. Try again.' });
   }
 });
 
-// Contact form → emailed to the owner (reply-to the sender) with a confirmation to the sender.
-const contactLimit = rateLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
+// Contact form → emailed to the owner only, with reply-to set to the sender. No automatic email goes to the typed-in
+// address: that would let anyone use the form to send mail from our domain to strangers.
+const contactLimit = rateLimiter({ name: 'contact', windowMs: 60 * 60 * 1000, max: 5 });
 const CONTACT_TOPICS = new Set(['General question', 'Report a problem', 'Data correction', 'Partnership', 'Other']);
 app.post('/api/contact', json, async (req, res) => {
-  if (!contactLimit(req.ip)) return res.status(429).json({ error: 'Too many messages from this network. Try again later.' });
+  if (!(await contactLimit(req.ip))) return res.status(429).json({ error: 'Too many messages from this network. Try again later.' });
   if (clean(req.body?.website, 200)) return res.json({ ok: true }); // honeypot
   const name = clean(req.body?.name, 120);
   const email = clean(req.body?.email, 254).toLowerCase();
@@ -346,7 +399,6 @@ app.post('/api/contact', json, async (req, res) => {
   const c = { name, email, subject, message, created_at: now() };
   await audit(null, 'contact.received', `${name} <${email}> — ${subject}`);
   await sendMail({ to: config.ownerEmail, replyTo: email, ...templates.contactToOwner(c) });
-  await sendMail({ to: email, ...templates.contactReceived(c) });
   res.status(201).json({ ok: true });
 });
 
@@ -369,11 +421,11 @@ app.post('/api/auth/terms', json, requireUser, async (req, res) => {
 });
 
 // ---- Sponsor demo PIN (off unless DEMO_PIN_ENABLED=true) --------------------
-const demoLimit = rateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+const demoLimit = rateLimiter({ name: 'demo-pin', windowMs: 15 * 60 * 1000, max: 5 });
 app.post('/api/auth/demo', json, async (req, res) => {
   if (!config.demoPinEnabled || isNativeClient(req)) return res.status(404).json({ error: 'Not found.' });
   if (!adminClient || !anonClient) return res.status(503).json({ error: 'Sign-in is not set up on this server.' });
-  if (!demoLimit(req.ip)) return res.status(429).json({ error: 'Too many attempts. Wait 15 minutes.' });
+  if (!(await demoLimit(req.ip))) return res.status(429).json({ error: 'Too many attempts. Wait 15 minutes.' });
   const a = Buffer.from(createHash('sha256').update(String(req.body?.pin ?? '')).digest('hex'));
   const b = Buffer.from(createHash('sha256').update(config.demoPin).digest('hex'));
   if (!timingSafeEqual(a, b)) return res.status(401).json({ error: 'Incorrect PIN.' });
@@ -433,7 +485,7 @@ app.post('/api/admin/users/:id/reset', requireOwner, async (req, res) => {
 app.get('/api/admin/usage', requireAdmin, async (_req, res) => res.json(await appUsage()));
 
 app.get('/api/admin/keys', requireAdmin, async (_req, res) => {
-  const rows = db
+  const rows = await db
     .prepare('SELECT k.*, u.email AS created_by_email FROM api_keys k LEFT JOIN profiles u ON u.id = k.created_by ORDER BY k.created_at DESC')
     .all();
   res.json({ keys: rows.map(maskKey), envFallback: Boolean(config.envPlantnetKey) });
@@ -488,9 +540,9 @@ app.delete('/api/admin/keys/:id', requireAdmin, async (req, res) => {
 app.get('/api/admin/audit', requireAdmin, async (req, res) => {
   // Admins see key activity; the owner sees everything.
   const rows =
-    roleFor(req.user.email) === 'owner'
+    req.user.role === 'owner'
       ? await db.prepare('SELECT at, actor, action, detail FROM audit ORDER BY id DESC LIMIT 100').all()
-      : db
+      : await db
           .prepare("SELECT at, actor, action, detail FROM audit WHERE action LIKE 'key.%' OR action LIKE 'species.%' ORDER BY id DESC LIMIT 100")
           .all();
   res.json({ events: rows });
@@ -618,9 +670,9 @@ app.post('/api/admin/species', express.json({ limit: '64kb' }), requireAdmin, as
 
 // AI first draft for the species form. Nothing is saved here: the admin reviews, edits and saves it as a draft or approved.
 app.get('/api/admin/llm', requireAdmin, async (_req, res) => res.json(await llmSpend()));
-const draftLimit = rateLimiter({ windowMs: 60 * 1000, max: 6 });
+const draftLimit = rateLimiter({ name: 'ai-draft', windowMs: 60 * 1000, max: 6 });
 app.post('/api/admin/species/draft', express.json({ limit: '4kb' }), requireAdmin, async (req, res) => {
-  if (!draftLimit(req.user.id)) return res.status(429).json({ error: 'Slow down: wait a minute before drafting again.' });
+  if (!(await draftLimit(req.user.id))) return res.status(429).json({ error: 'Slow down: wait a minute before drafting again.' });
   const scientificName = clean(req.body?.scientificName, 120);
   const commonName = clean(req.body?.commonName, 120);
   if (!/^[A-Za-z×-]+ [a-z×-]+/.test(scientificName)) return res.status(400).json({ error: 'Enter the scientific name first (Genus species).' });
@@ -658,7 +710,7 @@ app.delete('/api/admin/species/:id', requireAdmin, async (req, res) => {
 });
 
 app.get('/api/admin/scans', requireAdmin, async (_req, res) => {
-  const rows = db
+  const rows = await db
     .prepare('SELECT s.*, u.name AS observer FROM scans s JOIN profiles u ON u.id = s.user_id ORDER BY s.created_at DESC LIMIT 100')
     .all();
   const counts = Object.fromEntries(
@@ -681,10 +733,27 @@ if (existsSync(config.distDir)) {
   app.get(/^\/(?!api\/).*/, async (_req, res) => res.sendFile(path.join(config.distDir, 'index.html')));
 }
 
-await purgeOldCounters();
-setInterval(() => purgeOldCounters().catch(() => {}), 6 * 36e5).unref();
+const purge = () => Promise.all([purgeOldCounters(), purgeRateLimits()]);
+await purge();
+setInterval(() => purge().catch((err) => console.error('[purge]', err.message)), 6 * 36e5).unref();
 if (!supabaseConfigured) console.warn('[auth] SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set: sign-in, demo PIN and account deletion are unavailable.');
 console.log(`[admin] Admin access: owner ${config.ownerEmail}${config.adminEmails.size ? `, plus ${[...config.adminEmails].join(', ')}` : ' (ADMIN_EMAILS is empty)'}`);
-app.listen(config.port, () => {
+const server = app.listen(config.port, () => {
   console.log(`Bioglow NativeWatch server on ${config.appUrl} (port ${config.port}) — email ${emailConfigured() ? 'via SMTP' : 'to console (SMTP not set)'}`);
 });
+
+// Render (and most hosts) send SIGTERM on every deploy: finish in-flight requests, then close the database pool.
+let stopping = false;
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    if (stopping) return;
+    stopping = true;
+    console.log(`[server] ${sig} received — finishing open requests`);
+    setTimeout(() => process.exit(1), 25_000).unref();
+    server.close(async () => {
+      await sql.end({ timeout: 5 }).catch(() => {});
+      process.exit(0);
+    });
+    server.closeIdleConnections?.();
+  });
+}

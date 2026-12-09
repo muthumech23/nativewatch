@@ -55,7 +55,7 @@ export function ContactPage() {
       {sent ? (
         <div role="status" className="card border-l-4 border-l-moss p-4">
           <p className="font-mono text-[13px] font-bold tracking-wider text-moss">✓ MESSAGE SENT</p>
-          <p className="mt-1 text-[15px] leading-snug text-ink">Thanks. A confirmation is on its way to your inbox, and we will reply to the address you gave.</p>
+          <p className="mt-1 text-[15px] leading-snug text-ink">Thanks — your message was sent. We will reply to the address you gave.</p>
           <button type="button" className="btn-outline mt-3 w-full" onClick={() => setSent(false)}>
             Send another message
           </button>
@@ -96,7 +96,7 @@ export function ContactPage() {
           </label>
           <label className="block">
             <span className="label">Message</span>
-            <textarea className="field mt-1 min-h-[140px] py-2" value={form.message} onChange={set('message')} />
+            <textarea className="field mt-1 min-h-[140px] py-2 max-sm:[@media(max-height:700px)]:min-h-[96px]" value={form.message} onChange={set('message')} />
           </label>
           {/* Honeypot: hidden from people, filled by bots. */}
           <input tabIndex={-1} aria-hidden="true" autoComplete="off" className="hidden" value={form.website} onChange={set('website')} />
