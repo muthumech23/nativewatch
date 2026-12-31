@@ -1,6 +1,7 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
+import { nativeProviders } from './social';
 
 /**
  * Supabase Auth in the app: email + password, Google, Apple and password reset. The project URL and the public
@@ -48,13 +49,14 @@ export async function primeSession(): Promise<void> {
 /** The current access token, sent to our server as `Authorization: Bearer`. */
 export const getAccessToken = (): string | null => accessToken;
 
-/** Which sign-in methods the Supabase project has switched on (read from its public settings). */
+/** Which sign-in methods the Supabase project has switched on (read from its public settings) and this app build supports. */
 export async function enabledProviders(): Promise<{ google: boolean; apple: boolean }> {
   if (!URL || !ANON) return { google: false, apple: false };
   try {
     const r = await fetch(`${URL}/auth/v1/settings`, { headers: { apikey: ANON } });
     const j = (await r.json()) as { external?: Record<string, boolean> };
-    return { google: !!j.external?.google, apple: !!j.external?.apple };
+    const can = native ? nativeProviders : { google: true, apple: true };
+    return { google: can.google && !!j.external?.google, apple: can.apple && !!j.external?.apple };
   } catch {
     return { google: false, apple: false };
   }

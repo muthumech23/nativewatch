@@ -35,7 +35,7 @@ Nothing here has been run against the real stores yet. The builds compile locall
 export PATH=$HOME/.nvm/versions/node/v26.1.0/bin:$PATH
 export API_BASE=https://<your-host>
 export VITE_SUPABASE_URL=...      VITE_SUPABASE_ANON_KEY=...
-export VITE_GOOGLE_WEB_CLIENT_ID=... VITE_GOOGLE_IOS_CLIENT_ID=... VITE_APPLE_CLIENT_ID=...   # only the ones you use
+export VITE_GOOGLE_WEB_CLIENT_ID=... VITE_GOOGLE_IOS_CLIENT_ID=...   # only the ones you use
 export IOS_TEAM_ID=XXXXXXXXXX
 npm run ios:archive
 ```

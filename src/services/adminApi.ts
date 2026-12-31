@@ -240,8 +240,8 @@ export const adminApi = {
   socialLogin: async (provider: 'google' | 'apple') => {
     const sb = needSupabase();
     if (isNative()) {
-      const { idToken } = await nativeSocialLogin(provider);
-      const { error } = await sb.auth.signInWithIdToken({ provider, token: idToken });
+      const { idToken, nonce } = await nativeSocialLogin(provider);
+      const { error } = await sb.auth.signInWithIdToken({ provider, token: idToken, nonce });
       if (error) throw new ApiError('Could not sign you in. Please try again.', 400);
       return adminApi.me();
     }

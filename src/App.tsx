@@ -195,7 +195,7 @@ export default function App() {
   return (
     // Outer gutter + framed page column: the hairline frame is the edge of the page.
     // Phones: a fixed screen with no page scroll; long views are split into Pager pages instead.
-    <div className="h-[100dvh] overflow-hidden bg-[#E3EAD3] p-2 sm:h-auto sm:min-h-screen sm:overflow-visible sm:p-3">
+    <div className="h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] overflow-hidden bg-[#E3EAD3] p-2 sm:h-auto sm:min-h-screen sm:overflow-visible sm:p-3">
       <div className="isolate relative mx-auto flex h-full min-h-0 max-w-6xl flex-col border border-hair bg-alabaster sm:h-auto sm:min-h-[calc(100dvh-1.5rem)]">
         <PlantBackdrop />
 

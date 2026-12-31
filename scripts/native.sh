@@ -37,8 +37,22 @@ lan_ip() { ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/n
 build_web() {
   local platform="$1" api="$2" dev="$3"
   say "Building web app for $platform (server: $api)"
+  [ "$platform" != ios ] || google_url_scheme
   VITE_API_BASE="$api" npm run build --silent
   CAP_DEV="$dev" npx cap sync "$platform"
+}
+
+# Google returns to the iPhone app through a URL scheme: its iOS client id, reversed. Keep Info.plist in step with it.
+google_url_scheme() {
+  from_env_file VITE_GOOGLE_IOS_CLIENT_ID
+  local id="${VITE_GOOGLE_IOS_CLIENT_ID:-}" plist="ios/App/App/Info.plist" pb=/usr/libexec/PlistBuddy
+  [ -n "$id" ] || { echo "NOTE: VITE_GOOGLE_IOS_CLIENT_ID is not set, so the iPhone app hides Google sign-in."; return 0; }
+  case "$id" in *.apps.googleusercontent.com) ;; *) die "VITE_GOOGLE_IOS_CLIENT_ID must end in .apps.googleusercontent.com" ;; esac
+  local scheme="com.googleusercontent.apps.${id%.apps.googleusercontent.com}"
+  [ "$($pb -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$plist" 2>/dev/null)" != "$scheme" ] || return 0
+  $pb -c 'Delete :CFBundleURLTypes' "$plist" 2>/dev/null || true
+  $pb -c 'Add :CFBundleURLTypes array' -c 'Add :CFBundleURLTypes:0 dict' -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes array' \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $scheme" "$plist"
 }
 
 need_server_note() { echo "   Make sure the server is running:  npm run dev:server   (port $PORT)"; }
@@ -152,13 +166,21 @@ case "$cmd" in
     ver="$(app_version)"; build="${BUILD_NUMBER:-$(date +%y%m%d%H%M)}"
     mkdir -p release
     say "Archiving $ver ($build)"
+    # Archive without signing, then sign for distribution at export. Xcode's usual route signs the archive for
+    # development first, which fails on a team with no registered iPhone.
+    local_app="release/NativeWatch.xcarchive/Products/Applications/App.app"
+    rm -rf release/NativeWatch.xcarchive
     xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
-      -archivePath release/NativeWatch.xcarchive -allowProvisioningUpdates \
+      -archivePath release/NativeWatch.xcarchive CODE_SIGNING_ALLOWED=NO \
       DEVELOPMENT_TEAM="$IOS_TEAM_ID" MARKETING_VERSION="$ver" CURRENT_PROJECT_VERSION="$build" archive
-    printf '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>teamID</key><string>%s</string><key>destination</key><string>upload</string></dict></plist>' "$IOS_TEAM_ID" > release/ExportOptions.plist
-    say "Uploading to App Store Connect (TestFlight)"
-    xcodebuild -exportArchive -archivePath release/NativeWatch.xcarchive -exportOptionsPlist release/ExportOptions.plist -allowProvisioningUpdates
-    echo "   Done. The build appears in App Store Connect -> TestFlight after processing (about 10-30 minutes)."
+    # The export step copies entitlements (Sign in with Apple) from the archive's signature, so add a placeholder one.
+    codesign --force --sign - --entitlements ios/App/App/App.entitlements "$local_app"
+    dest=upload; [ "${IOS_UPLOAD:-1}" = 1 ] || dest=export
+    printf '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>teamID</key><string>%s</string><key>signingStyle</key><string>automatic</string><key>manageAppVersionAndBuildNumber</key><false/><key>destination</key><string>%s</string></dict></plist>' "$IOS_TEAM_ID" "$dest" > release/ExportOptions.plist
+    say "Signing for the App Store ($dest)"
+    xcodebuild -exportArchive -archivePath release/NativeWatch.xcarchive -exportOptionsPlist release/ExportOptions.plist -exportPath release/ios -allowProvisioningUpdates
+    if [ "$dest" = upload ]; then echo "   Uploaded. The build appears in App Store Connect -> TestFlight after processing (about 10-30 minutes)."
+    else echo "   Signed app: release/ios/ (not uploaded; IOS_UPLOAD=0)."; fi
     ;;
 
   *)

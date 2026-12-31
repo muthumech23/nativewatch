@@ -119,7 +119,7 @@ export function BottomNav({
   signedIn: boolean;
 }) {
   return (
-    <nav aria-label="Main" className="sticky bottom-0 z-30 border-t border-hair bg-white pb-[env(safe-area-inset-bottom)]">
+    <nav aria-label="Main" className="sticky bottom-0 z-30 border-t border-hair bg-white">
       <div className="grid grid-cols-4">
         {TABS.map((t) => {
           const active = t.id === tab;

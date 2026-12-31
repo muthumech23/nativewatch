@@ -103,7 +103,7 @@ export function EddmapsSheet({ scan, onClose, onSubmit, onFiled, onViewLog }: Pr
 
   return (
     <div className="fixed inset-0 z-40 flex justify-center bg-ink/60" role="dialog" aria-modal="true" aria-label="EDDMapS report">
-      <div className="flex h-[100dvh] w-full flex-col border-x border-hair bg-alabaster">
+      <div className="flex h-[100dvh] w-full flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] border-x border-hair bg-alabaster">
         <div className="flex min-h-[56px] items-center justify-between border-b border-hair bg-white px-4">
           <div>
             <p className="label">EDDMapS // Early Detection</p>

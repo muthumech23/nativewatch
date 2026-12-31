@@ -15,10 +15,13 @@ const config: CapacitorConfig = {
     androidScheme: dev ? 'http' : 'https',
     cleartext: dev,
   },
-  ios: { contentInset: 'always' },
+  // The web page handles the notch and home bar itself (safe-area-inset in src/index.css); 'always' would add them twice.
+  ios: { contentInset: 'never' },
   plugins: {
     SplashScreen: { launchShowDuration: 1200, backgroundColor: '#4A6A32', showSpinner: false },
-    StatusBar: { style: 'DARK' },
+    StatusBar: { style: 'LIGHT' }, // dark icons on our light background
+    // Only Google and Apple sign-in are used. Off = the Facebook SDK is not bundled.
+    SocialLogin: { providers: { google: true, apple: true, facebook: false, twitter: false } },
   },
 };
 

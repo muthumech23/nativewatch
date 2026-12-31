@@ -93,8 +93,8 @@ Store builds must use an **https** `API_BASE` and are built without the dev flag
 
 **One-time setup you must do with your own accounts**
 - App id is `org.infiniterobotics96.nativewatch` (`APP_ID=` to override, then `npx cap sync`). It must match what you registered with Apple and Google.
-- Google sign-in: create OAuth clients (Web, iOS, Android with your SHA-1) and set `GOOGLE_CLIENT_IDS` (web id first) and `GOOGLE_IOS_CLIENT_ID`; add the iOS reversed-client-id URL scheme in Xcode.
-- Apple sign-in: enable the "Sign in with Apple" capability in Xcode; create a Services ID for the web flow; set `APPLE_CLIENT_IDS` (Services ID, then the bundle id).
+- Google sign-in: create OAuth clients (Web, iOS, Android with your SHA-1) and set `VITE_GOOGLE_WEB_CLIENT_ID` and `VITE_GOOGLE_IOS_CLIENT_ID`. The iOS build scripts add the URL scheme to `Info.plist`. In Supabase > Google, list the web id first, then the iOS id.
+- Apple sign-in: enable "Sign in with Apple" on the App ID; create a Services ID and key for the website. In Supabase > Apple, list the Services ID first, then the bundle id. Make the secret with `node scripts/apple-secret.mjs` and renew it every 6 months. Apple sign-in is hidden in the Android app.
 - Android release signing: create a keystore and add a `signingConfigs` block in `android/app/build.gradle` before uploading the `.aab`.
 - Camera/GPS permission texts are already in `Info.plist` and `AndroidManifest.xml`.
 

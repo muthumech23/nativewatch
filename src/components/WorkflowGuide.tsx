@@ -140,8 +140,8 @@ export function WorkflowGuide({ onFinish, finishLabel = 'Start Scanning' }: Prop
 
 export function OnboardingModal({ onClose }: { onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/60 sm:items-center" role="dialog" aria-modal="true" aria-label="How it works">
-      <div className="max-h-[100dvh] w-full overflow-y-auto border border-hair bg-alabaster p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/60 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] sm:items-center" role="dialog" aria-modal="true" aria-label="How it works">
+      <div className="max-h-full w-full overflow-y-auto border border-hair bg-alabaster p-4">
         <div className="mb-4 flex items-center justify-between">
           <div>
             <p className="label">NativeWatch // Field Briefing</p>

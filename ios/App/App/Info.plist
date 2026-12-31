@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>NativeWatch</string>
+	<string>NativeWatch</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -18,10 +18,34 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.658302774067-cogf525t4fks4h68igl8m1p3gghi3v2j</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>NativeWatch uses the camera to photograph a plant so it can be identified.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>NativeWatch uses your location to place a plant sighting on the map. You can decline and pick a nearby site instead.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>NativeWatch can save your plant photo so you can attach it to an EDDMapS report.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>NativeWatch lets you pick an existing plant photo to identify.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -44,19 +68,6 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<key>NSCameraUsageDescription</key>
-	<string>NativeWatch uses the camera to photograph a plant so it can be identified.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>NativeWatch uses your location to place a plant sighting on the map. You can decline and pick a nearby site instead.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>NativeWatch lets you pick an existing plant photo to identify.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>NativeWatch can save your plant photo so you can attach it to an EDDMapS report.</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>
