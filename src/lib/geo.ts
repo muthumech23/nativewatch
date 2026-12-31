@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { Geolocation, type Position } from '@capacitor/geolocation';
 import type { GeoPoint } from '../types';
 
 /** Used until GPS gives a fix: Libertyville, near the middle of Lake County, IL. */
@@ -32,7 +34,23 @@ export function formatCoords(p: { lat: number; lng: number }): string {
 
 export type GpsStatus = 'idle' | 'locating' | 'locked' | 'denied' | 'unavailable';
 
+const GPS_OPTIONS = { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 };
+const toPoint = (pos: Position | GeolocationPosition): GeoPoint => ({
+  lat: pos.coords.latitude,
+  lng: pos.coords.longitude,
+  accuracy: pos.coords.accuracy,
+  source: 'gps',
+  label: 'Device GPS fix',
+});
+
 export function requestGps(): Promise<GeoPoint> {
+  // Phone apps ask through the native plugin: the web view's own request adds a second prompt that names "localhost".
+  if (Capacitor.isNativePlatform()) {
+    return Geolocation.getCurrentPosition(GPS_OPTIONS).then(toPoint, (e: { code?: string }) => {
+      // 0003 = permission refused, 0008 = blocked by the phone's restrictions
+      throw new Error(/GLOC-000[38]$/.test(e?.code ?? '') ? 'denied' : 'unavailable');
+    });
+  }
   return new Promise((resolve, reject) => {
     if (!('geolocation' in navigator)) {
       reject(new Error('unavailable'));
@@ -40,16 +58,9 @@ export function requestGps(): Promise<GeoPoint> {
     }
     try {
       navigator.geolocation.getCurrentPosition(
-        (pos) =>
-          resolve({
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            accuracy: pos.coords.accuracy,
-            source: 'gps',
-            label: 'Device GPS fix',
-          }),
+        (pos) => resolve(toPoint(pos)),
         (err) => reject(new Error(err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable')),
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
+        GPS_OPTIONS,
       );
     } catch {
       reject(new Error('unavailable'));

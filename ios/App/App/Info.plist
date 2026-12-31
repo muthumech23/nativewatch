@@ -26,6 +26,14 @@
 				<string>com.googleusercontent.apps.658302774067-cogf525t4fks4h68igl8m1p3gghi3v2j</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>auth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>org.infiniterobotics96.nativewatch</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>

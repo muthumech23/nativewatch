@@ -50,9 +50,8 @@ google_url_scheme() {
   case "$id" in *.apps.googleusercontent.com) ;; *) die "VITE_GOOGLE_IOS_CLIENT_ID must end in .apps.googleusercontent.com" ;; esac
   local scheme="com.googleusercontent.apps.${id%.apps.googleusercontent.com}"
   [ "$($pb -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$plist" 2>/dev/null)" != "$scheme" ] || return 0
-  $pb -c 'Delete :CFBundleURLTypes' "$plist" 2>/dev/null || true
-  $pb -c 'Add :CFBundleURLTypes array' -c 'Add :CFBundleURLTypes:0 dict' -c 'Add :CFBundleURLTypes:0:CFBundleURLSchemes array' \
-    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $scheme" "$plist"
+  # Entry 0 is Google's; entry 1 is the app's own scheme (password-reset links).
+  $pb -c "Set :CFBundleURLTypes:0:CFBundleURLSchemes:0 $scheme" "$plist"
 }
 
 need_server_note() { echo "   Make sure the server is running:  npm run dev:server   (port $PORT)"; }

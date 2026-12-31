@@ -22,7 +22,7 @@ import { adminApi, isAdmin, serverAvailable, type AdminUser } from './services/a
 import { getCountyId, setRegistry, useRegistry } from './data/lakeCountyDatabase';
 import { DEFAULT_LOCATION, requestGps, type GpsStatus } from './lib/geo';
 import { storage } from './lib/storage';
-import { isNative } from './lib/native';
+import { isNative, listenForAuthLinks } from './lib/native';
 
 const TITLES: Record<TabId, string> = {
   home: 'HOME',
@@ -97,16 +97,18 @@ export default function App() {
       }
       if (event !== 'TOKEN_REFRESHED') setTimeout(() => void refresh(), 0);
     });
+    const stopLinks = listenForAuthLinks((m) => window.alert(m)); // after the subscription above, so it hears the result
     return () => {
       alive = false;
+      stopLinks();
       sub?.data.subscription.unsubscribe();
     };
   }, []);
 
   const signedIn = !!session.user;
   const admin = isAdmin(session.user) && !isNative(); // admin tools live in the web app only
-  // Admin needs an admin account; Sign In makes no sense once signed in.
-  const activeTab: TabId = (tab === 'admin' && !admin) || (tab === 'signin' && signedIn) ? 'home' : tab;
+  // Admin needs an admin account; Sign In makes no sense once signed in, except to choose a new password after a reset link.
+  const activeTab: TabId = (tab === 'admin' && !admin) || (tab === 'signin' && signedIn && !recovery) ? 'home' : tab;
   const locked = session.checked && !signedIn && MEMBER_TABS.includes(activeTab);
 
   const locate = useCallback(async () => {

@@ -741,6 +741,19 @@ app.get('/download/android', (_req, res) => {
   res.type('application/vnd.android.package-archive').download(androidApk, 'NativeWatch.apk');
 });
 
+// Password-reset emails asked for in a phone app land here. A tap (not a redirect) opens the app reliably from any mail app.
+app.get('/auth/app', (req, res) => {
+  const code = typeof req.query.code === 'string' && /^[\w-]{1,200}$/.test(req.query.code) ? req.query.code : '';
+  const body = code
+    ? `<h1>Choose a new password</h1><p>Open this page on the phone where you asked for the reset, then tap the button.</p>
+<a href="org.infiniterobotics96.nativewatch://auth?code=${code}">Open NativeWatch</a>`
+    : '<h1>This link has expired</h1><p>Open NativeWatch on your phone, go to Sign In and tap “Forgot password?” to get a new one.</p>';
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NativeWatch</title>
+<style>body{font:17px/1.5 system-ui,sans-serif;max-width:26rem;margin:15vh auto 0;padding:0 1.25rem;color:#26331b;background:#f7f7ef}h1{font-size:1.5rem;color:#4a6a32}a{display:block;margin-top:1.5rem;padding:.9rem;text-align:center;background:#4a6a32;color:#fff;text-decoration:none;border-radius:2px}</style></head><body>${body}</body></html>`);
+});
+
 if (existsSync(config.distDir)) {
   app.use(express.static(config.distDir, { index: 'index.html' }));
   app.get(/^\/(?!api\/).*/, async (_req, res) => res.sendFile(path.join(config.distDir, 'index.html')));

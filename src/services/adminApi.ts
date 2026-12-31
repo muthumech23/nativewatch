@@ -217,7 +217,9 @@ export const adminApi = {
     return { signedIn: !!data.session };
   },
   forgotPassword: async (email: string) => {
-    const { error } = await needSupabase().auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+    // Phone: the link lands on a page of our server whose button opens the app (see listenForAuthLinks).
+    const redirectTo = isNative() ? `${BASE}/auth/app` : window.location.origin;
+    const { error } = await needSupabase().auth.resetPasswordForEmail(email, { redirectTo });
     if (error) throw new ApiError('Could not send the email. Try again in a minute.', 400);
   },
   /** After a reset link: set the new password (the link already signed the person in). */
