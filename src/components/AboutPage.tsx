@@ -60,6 +60,22 @@ export function AboutPage({ onNavigate }: Props) {
     </div>
   );
 
+  // Education notice and independence from the organizations we name.
+  const notice = (
+    <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-5 sm:pb-8">
+      <Block title="For education only" first>
+        <p className="text-[15px] leading-relaxed text-ink">
+          NativeWatch is a free project made by middle school students to help people learn about plants. Results can be wrong and are not
+          professional advice. Confirm with an expert before you touch, remove or report a plant, and never eat one because of this app.
+        </p>
+        <p className="mt-3 text-[13px] leading-snug text-steel">
+          This is an independent project. It is not sponsored or endorsed by FIRST, the LEGO Group, Pl@ntNet, EDDMapS, or any county, forest
+          preserve district or school. Names and trademarks belong to their owners.
+        </p>
+      </Block>
+    </div>
+  );
+
   // Screen 3: where the data comes from.
   const sources = (
     <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-5 sm:pb-8">
@@ -115,7 +131,7 @@ export function AboutPage({ onNavigate }: Props) {
     </div>
   );
 
-  return <Pager pages={[story, work, who, sources, data, next]} titles={['Our mission', 'What we do', 'Who we are', 'Data sources', 'Your data', 'Next steps']} />;
+  return <Pager pages={[story, work, who, notice, sources, data, next]} titles={['Our mission', 'What we do', 'Who we are', 'Education only', 'Data sources', 'Your data', 'Next steps']} />;
 }
 
 function Block({ title, children, first = false }: { title: string; children: ReactNode; first?: boolean }) {

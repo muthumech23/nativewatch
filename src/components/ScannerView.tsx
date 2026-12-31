@@ -101,7 +101,7 @@ export function ScannerView({ location, gpsStatus, signedIn, onSignIn, onLocate,
     setPhase('plantnet');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
-      const id = await identifyPlant({ image: opts.blob, specimenId: opts.specimenId, location, signal: ctrl.signal });
+      const id = await identifyPlant({ image: opts.blob, specimenId: opts.specimenId, location: signedIn ? location : undefined, signal: ctrl.signal });
       setIdentify(id);
       setPhase('registry');
       await new Promise((r) => setTimeout(r, 650));

@@ -1,5 +1,5 @@
 import { apiInit, isNative } from '../lib/native';
-import { nativeSocialLogin } from '../lib/social';
+import { appleConfirmCode, nativeSocialLogin } from '../lib/social';
 import { supabase } from '../lib/supabase';
 /**
  * Client for the NativeWatch server (server/index.js). Accounts, sign-in, saved scans, the invasive plant list,
@@ -260,9 +260,20 @@ export const adminApi = {
   logout: async () => {
     await supabase?.auth.signOut();
   },
+  /** Returns true when the person still has to remove NativeWatch from their Apple account themselves. */
   deleteAccount: async (b: { confirm: string }) => {
-    await request<{ ok: true }>('DELETE', '/api/auth/account', b);
+    const { data } = (await supabase?.auth.getUser()) ?? { data: { user: null } };
+    const usesApple = !!data.user?.identities?.some((i) => i.provider === 'apple');
+    let appleCode: string | undefined;
+    if (usesApple) {
+      appleCode = await appleConfirmCode().catch((e) => {
+        if (/cancel/i.test(e instanceof Error ? e.message : '')) throw new ApiError('Confirm with Apple to delete your account.', 400);
+        return undefined;
+      });
+    }
+    const r = await request<{ ok: true; appleRevoked?: boolean }>('DELETE', '/api/auth/account', { ...b, appleCode });
     await supabase?.auth.signOut();
+    return usesApple && !r.appleRevoked;
   },
 
   keys: () => request<{ keys: ManagedKey[]; envFallback: boolean }>('GET', '/api/admin/keys'),

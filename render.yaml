@@ -40,6 +40,12 @@ services:
         sync: false
       - key: VITE_SUPABASE_ANON_KEY
         sync: false
+      - key: APPLE_TEAM_ID          # these three let account deletion revoke Sign in with Apple
+        sync: false
+      - key: APPLE_KEY_ID
+        sync: false
+      - key: APPLE_PRIVATE_KEY      # the text of the AuthKey .p8 file
+        sync: false
       - key: PLANTNET_API_KEY
         sync: false
       - key: ANTHROPIC_API_KEY      # optional: leave blank to turn AI drafts off

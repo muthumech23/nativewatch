@@ -99,7 +99,9 @@ function DeleteAccount({ user, onDeleted }: { user: AdminUser; onDeleted: () => 
     setBusy(true);
     setError('');
     try {
-      await adminApi.deleteAccount({ confirm: value });
+      if (await adminApi.deleteAccount({ confirm: value })) {
+        window.alert('Your account is deleted. To also remove NativeWatch from your Apple Account: open Settings, tap your name, then Sign in with Apple.');
+      }
       onDeleted();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete the account.');

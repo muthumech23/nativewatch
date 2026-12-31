@@ -150,7 +150,7 @@ function SocialButtons({ cfg, demoAccess = false, onDone, onNavigate }: { cfg: S
       )}
       {(cfg.apple || cfg.google) && (
         <p className="text-center text-[12px] leading-snug text-steel">
-          By continuing you accept the{' '}
+          I am 13 or older and accept the{' '}
           <button type="button" className="underline" onClick={() => onNavigate('terms')}>Terms of Use</button> and{' '}
           <button type="button" className="underline" onClick={() => onNavigate('privacy')}>Privacy Policy</button>.
         </p>

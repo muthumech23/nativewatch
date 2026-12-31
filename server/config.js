@@ -106,6 +106,13 @@ export const config = {
   /** Optional: the project's legacy HS256 JWT secret. Without it, tokens are verified against the project's published signing keys. */
   supabaseJwtSecret: env.SUPABASE_JWT_SECRET || '',
 
+  /** Optional: lets account deletion revoke Sign in with Apple. The key is the text of the .p8 file; \n works for line breaks. */
+  apple: {
+    teamId: (env.APPLE_TEAM_ID || '').trim(),
+    keyId: (env.APPLE_KEY_ID || '').trim(),
+    privateKey: (env.APPLE_PRIVATE_KEY || '').replace(/\\n/g, '\n').trim(),
+  },
+
   /** Sponsor-demo shortcut: a PIN that signs in as a short-lived demo admin. Off unless DEMO_PIN_ENABLED=true. */
   demoPinEnabled: env.DEMO_PIN_ENABLED === 'true' && (env.DEMO_PIN || '').length >= 6,
   demoPin: env.DEMO_PIN || '',

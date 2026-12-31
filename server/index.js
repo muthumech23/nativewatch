@@ -8,6 +8,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createRemoteJWKSet, decodeJwt, jwtVerify } from 'jose';
 import { createClient } from '@supabase/supabase-js';
 import { readFileSync } from 'node:fs';
+import { revokeAppleSignIn } from './apple.js';
 import { config } from './config.js';
 import { audit, db, newId, now, sql } from './db.js';
 import { appUsage, guestRemaining, limits, purgeOldCounters, reserveScan } from './quota.js';
@@ -463,13 +464,14 @@ app.delete('/api/auth/account', json, requireUser, async (req, res) => {
   if (roleFor(u.email) === 'owner') return res.status(403).json({ error: 'The owner account cannot be deleted here.' });
   if (req.body?.confirm !== 'DELETE') return res.status(400).json({ error: 'Type DELETE to confirm.' });
   if (!adminClient) return res.status(503).json({ error: 'Sign-in is not set up on this server.' });
+  const appleRevoked = await revokeAppleSignIn(typeof req.body.appleCode === 'string' ? req.body.appleCode : '');
   const gone = await adminClient.auth.admin.deleteUser(u.id);
   if (gone.error && !/not found/i.test(gone.error.message)) return res.status(502).json({ error: 'Could not delete the account. Try again.' });
   // Foreign keys remove the person's scans and legal acceptances.
   await db.prepare('DELETE FROM outbox WHERE to_addr = ?').run(u.email);
   await db.prepare('DELETE FROM profiles WHERE id = ?').run(u.id);
   await audit({ id: null, email: 'deleted-user' }, 'account.deleted', 'by the account holder');
-  res.json({ ok: true });
+  res.json({ ok: true, appleRevoked });
 });
 
 // ---------------------------------------------------------------------------

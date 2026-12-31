@@ -152,6 +152,9 @@ export function OnboardingModal({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <WorkflowGuide onFinish={onClose} />
+        <p className="mt-3 text-[13px] leading-snug text-steel">
+          For education only. Results can be wrong: never eat a plant or remove one based only on this app. Under 18? Use it with a parent’s permission.
+        </p>
       </div>
     </div>
   );

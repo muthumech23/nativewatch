@@ -26,8 +26,8 @@ const sections = (list) => list.map((s) => `<h2>${esc(s.title)}</h2><p>${esc(s.b
 
 mkdirSync(new URL('../public/', import.meta.url), { recursive: true });
 const out = (f, html) => writeFileSync(new URL(`../public/${f}`, import.meta.url), html);
-out('privacy.html', page('Privacy Policy', `<p><em>Draft pending review by counsel.</em></p>${sections(section('PRIVACY'))}`));
-out('terms.html', page('Terms of Use', `<p><em>Draft pending review by counsel.</em></p>${sections(section('TERMS'))}`));
+out('privacy.html', page('Privacy Policy', `<p><em>A free student project for education only.</em></p>${sections(section('PRIVACY'))}`));
+out('terms.html', page('Terms of Use', `<p><em>A free student project for education only.</em></p>${sections(section('TERMS'))}`));
 out(
   'delete-account.html',
   page(

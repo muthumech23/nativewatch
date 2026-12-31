@@ -19,13 +19,27 @@ function init(): Promise<void> {
     ready = SocialLogin.initialize({
       ...(nativeProviders.google ? { google: { webClientId: GOOGLE_WEB, iOSClientId: GOOGLE_IOS || undefined, iOSServerClientId: GOOGLE_WEB, mode: 'online' as const } } : {}),
       // No redirectUrl: with one, the plugin posts the Apple token to that address instead of returning it.
-      ...(nativeProviders.apple ? { apple: {} } : {}),
+      ...(nativeProviders.apple ? { apple: { useProperTokenExchange: true } } : {}),
     }).catch((e) => {
       ready = null;
       throw e;
     });
   }
   return ready;
+}
+
+/** Apple's own text for "the person tapped Cancel" does not say so; the plugin's code does. Callers look for "cancelled". */
+function tidyCancel(e: { code?: string }): never {
+  throw e?.code === 'USER_CANCELLED' ? new Error('cancelled') : e;
+}
+
+/** iPhone: ask Apple to confirm the person again and return a one-time code, which our server uses to revoke Apple sign-in. */
+export async function appleConfirmCode(): Promise<string | undefined> {
+  if (!nativeProviders.apple) return undefined;
+  await init();
+  const res = await SocialLogin.login({ provider: 'apple', options: {} }).catch(tidyCancel);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (res.result as any)?.authorizationCode ?? undefined;
 }
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
@@ -44,7 +58,7 @@ export async function nativeSocialLogin(provider: 'google' | 'apple'): Promise<{
   const res = await SocialLogin.login(
     // No Google scopes: email and profile are included by default, and Android rejects the call if any are passed.
     provider === 'google' ? { provider: 'google', options: nonce } : { provider: 'apple', options: { scopes: ['name', 'email'], ...nonce } },
-  );
+  ).catch(tidyCancel);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const idToken: string | null = (res.result as any)?.idToken ?? null;
   if (!idToken) throw new Error('Sign-in did not return an ID token. Please try again.');
